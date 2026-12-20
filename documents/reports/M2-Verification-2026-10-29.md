@@ -1,5 +1,7 @@
 # Biên bản kiểm chứng M2 — 29/10/2026
 
+**Cập nhật 20/12/2026.** Xem [biên bản hồi quy Giai đoạn 9.7 trên d8ff221](PHASE_9_7_HANDOFF.md). Android demo và kiểm thử SDK với Supabase local đã đạt. Android connected và kiểm thử trên hai điện thoại thật vẫn chờ xác minh cho bản này.
+
 ## Phiên bản và phạm vi
 
 - Baseline: `d15909dec97da282c2643bbac93bac9babfc2b5b`.
