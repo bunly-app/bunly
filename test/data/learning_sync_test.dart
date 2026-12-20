@@ -14,35 +14,79 @@ class ControlledRemote implements LearningRemote {
   bool failAfterCommit = false;
   Future<void> Function()? duringUpsert;
   Future<void> Function()? duringFetch;
-  int calls = 0;
+  final requests = <PersonalMutation>[];
+  final receipts = <String, Map<String, dynamic>>{};
   final rows = <String, Map<String, Map<String, dynamic>>>{};
+  int calls = 0;
+  String? rejection;
+  String? failFetch;
+
   @override
   bool ownsSession(String ownerId) => user == ownerId;
+
   @override
-  Future<void> upsert(String table, Map<String, dynamic> payload) async {
-    calls++;
+  Future<PersonalReply> push(PersonalMutation op) async {
     if (offline) throw StateError('offline');
-    final id =
-        (table == 'notes'
-                ? payload['id']
-                : table == 'profiles'
-                ? payload['user_id']
-                : payload['grammar_id'])
-            as String;
-    rows.putIfAbsent(table, () => {})[id] = Map.of(payload);
+    requests.add(op);
+    PersonalReply reply(Map<String, dynamic> response) =>
+        PersonalReply.fromRpc(op, user, response);
+    if (rejection != null) return reply({'status': rejection});
+    final receipt = receipts[op.operationId];
+    if (receipt != null) {
+      calls++;
+      return reply({...receipt, 'status': 'duplicate_ack'});
+    }
+    final table = rows.putIfAbsent(op.table, () => {});
+    final current = table[op.recordId];
+    final revision = current == null ? 0 : current['revision'] as int? ?? 1;
+    if (revision != op.base ||
+        (op.table == 'notes' && current?['deleted_at'] != null)) {
+      return reply({
+        'status': 'conflict',
+        'current_revision': revision,
+        'server_record': current,
+        'deleted_at': current?['deleted_at'],
+      });
+    }
+    calls++;
+    final row = table[op.recordId] = {
+      ...?current,
+      'user_id': user,
+      if (op.table == 'notes') 'id': op.recordId,
+      if (op.table == 'progress' || op.table == 'saved_grammar')
+        'grammar_id': op.recordId,
+      ...op.payload,
+      'updated_at': '2026-01-01T00:00:00Z',
+      'deleted_at': op.delete ? '2026-01-01T00:00:00Z' : null,
+      'revision': revision + 1,
+    };
+    final response = receipts[op.operationId] = {
+      'status': 'applied',
+      'record': Map.of(row),
+      'revision': revision + 1,
+    };
+    final result = reply(response);
     await duringUpsert?.call();
     if (failAfterCommit) throw TimeoutException('response lost after commit');
+    return result;
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetch(String table, String ownerId) async {
-    if (offline) throw StateError('offline');
-    // Capture snapshot before concurrent local edits, matching a real HTTP response.
-    final snapshot = (rows[table]?.values ?? [])
-        .map((r) => Map<String, dynamic>.of(r))
-        .toList();
+  Future<List<PersonalSnapshot>> fetch(String table, String ownerId) async {
+    if (offline || table == failFetch) throw StateError('offline');
+    final snapshots = [
+      for (final entry
+          in rows[table]?.entries ??
+              const <MapEntry<String, Map<String, dynamic>>>[])
+        PersonalSnapshot.read(table, ownerId, {
+          'record_id': entry.key,
+          'revision': entry.value['revision'] ?? 1,
+          'deleted_at': entry.value['deleted_at'],
+          'server_record': Map.of(entry.value),
+        }),
+    ];
     await duringFetch?.call();
-    return snapshot;
+    return snapshots;
   }
 }
 
@@ -137,7 +181,10 @@ void main() {
       await expectLater(sync.run(), throwsA(isA<TimeoutException>()));
       expect(await db.select(db.syncOutbox).get(), hasLength(1));
       remote.failAfterCommit = false;
-      await sync.run();
+      await LearningSync(db, remote, namespace: 'test', ownerId: 'A').run();
+      expect(remote.requests, hasLength(2));
+      expect(remote.requests.last.params, remote.requests.first.params);
+      expect(remote.rows['notes']!['n']!['revision'], 1);
       expect(remote.rows['notes'], hasLength(1));
       expect(await db.select(db.syncOutbox).get(), isEmpty);
       await repository.saveNote(note('edited'));
@@ -145,6 +192,10 @@ void main() {
       expect(await repository.watchNotes('g').first, isEmpty);
       await sync.run();
       expect(remote.rows['notes']!['n']!['deleted_at'], isNotNull);
+      expect(remote.requests.last.payload, isEmpty);
+      expect(remote.requests.last.delete, isTrue);
+      expect(remote.requests.last.base, 2);
+      expect((await db.select(db.localNotes).getSingle()).serverRevision, 3);
       expect(await repository.watchNotes('g').first, isEmpty);
     },
   );
@@ -238,7 +289,217 @@ void main() {
     expect((await db.select(db.syncOutbox).get()).single.entityTable, 'notes');
     await migrated.setSaved('g', true);
     expect((await migrated.watchSummary().first).saved, {'g'});
+    await expectLater(
+      LearningSync(db, remote, namespace: 'test', ownerId: 'A').run(),
+      throwsStateError,
+    );
+    expect(remote.requests.single.table, 'saved_grammar');
+    expect((await db.select(db.syncOutbox).getSingle()).operationId, isEmpty);
   });
+
+  test(
+    'only RPC business fields are sent, including the initial profile',
+    () async {
+      remote.rows['profiles'] = {
+        'A': {
+          'user_id': 'A',
+          'display_name': '',
+          'goal': '',
+          'jlpt_level': 'N5',
+          'daily_minutes': 15,
+          'updated_at': '2026-01-01T00:00:00Z',
+        },
+      };
+      await repository.saveProfile(const UserProfile(displayName: 'Me'));
+      await repository.setSaved('g', true);
+      await repository.setStatus('g', LearningStatus.review);
+      await repository.saveNote(note('edit'));
+      await sync.run();
+      final ops = remote.requests;
+      expect(ops.first.base, 1);
+      expect(ops.map((op) => op.payload), [
+        {
+          'display_name': 'Me',
+          'goal': '',
+          'jlpt_level': 'N5',
+          'daily_minutes': 15,
+        },
+        {},
+        {'status': 'review'},
+        {'grammar_id': 'g', 'content': 'edit'},
+      ]);
+      expect(ops.last.params, {
+        'p_operation_id': ops.last.operationId,
+        'p_entity_table': 'notes',
+        'p_record_id': 'n',
+        'p_base_revision': 0,
+        'p_delete': false,
+        'p_payload': {'grammar_id': 'g', 'content': 'edit'},
+      });
+      expect(
+        (await db.select(db.personalRecords).get()).map(
+          (r) => r.serverRevision,
+        ),
+        unorderedEquals([2, 1, 1]),
+      );
+    },
+  );
+
+  test(
+    'unknown profile base never overwrites a customized server profile',
+    () async {
+      remote.rows['profiles'] = {
+        'A': {
+          'user_id': 'A',
+          'display_name': 'Other',
+          'goal': '',
+          'jlpt_level': 'N5',
+          'daily_minutes': 15,
+          'updated_at': '2026-01-01T00:00:00Z',
+        },
+      };
+      await repository.saveProfile(const UserProfile(displayName: 'Me'));
+      await expectLater(sync.run(), throwsStateError);
+      expect(remote.requests, isEmpty);
+      expect((await db.select(db.syncOutbox).getSingle()).baseRevision, 0);
+      expect((await repository.watchProfile().first).displayName, 'Me');
+    },
+  );
+
+  test(
+    'missing snapshot RPC stops writes before reaching the legacy RPC',
+    () async {
+      await repository.saveNote(note('pending'));
+      remote.failFetch = 'profiles';
+      await expectLater(sync.run(), throwsStateError);
+      expect(remote.requests, isEmpty);
+      expect(await db.select(db.syncOutbox).get(), hasLength(1));
+    },
+  );
+
+  for (final status in [
+    'operation_mismatch',
+    'legacy_receipt_unverified',
+    'unknown',
+    'applied',
+  ]) {
+    test(
+      'unverified or incomplete response keeps the original request: $status',
+      () async {
+        await repository.saveNote(note('pending'));
+        final before = await db.select(db.syncOutbox).getSingle();
+        remote.rejection = status;
+        await expectLater(sync.run(), throwsStateError);
+        final after = await db.select(db.syncOutbox).getSingle();
+        expect(after.operationId, before.operationId);
+        expect(after.payload, before.payload);
+        expect(after.conflictPayload, isNull);
+        expect((await db.select(db.localNotes).getSingle()).serverRevision, 0);
+      },
+    );
+  }
+
+  test(
+    'invalid owner, record, revision or content cannot acknowledge a write',
+    () async {
+      await repository.saveNote(note('local'));
+      final op = PersonalMutation.fromOutbox(
+        await db.select(db.syncOutbox).getSingle(),
+      );
+      final record = {
+        'user_id': 'A',
+        'id': 'n',
+        'grammar_id': 'g',
+        'content': 'local',
+        'updated_at': '2026-01-01T00:00:00Z',
+      };
+      for (final invalid in [
+        {
+          'record': {...record, 'user_id': 'B'},
+        },
+        {
+          'record': {...record, 'id': 'other'},
+        },
+        {
+          'record': {...record, 'content': 'different'},
+        },
+        {'revision': 4},
+      ]) {
+        expect(
+          () => PersonalReply.fromRpc(op, 'A', {
+            'status': 'duplicate_ack',
+            'revision': 1,
+            'record': record,
+            ...invalid,
+          }),
+          throwsFormatException,
+        );
+      }
+    },
+  );
+
+  test(
+    'ack persists before pull failure and stale snapshots cannot downgrade it',
+    () async {
+      await repository.saveNote(note('one'));
+      await sync.run();
+      final old = Map.of(remote.rows['notes']!['n']!);
+      await repository.saveNote(note('two'));
+      remote.failFetch = 'notes';
+      await expectLater(sync.run(), throwsStateError);
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+      expect((await db.select(db.localNotes).getSingle()).serverRevision, 2);
+      remote.failFetch = null;
+      remote.rows['notes']!['n'] = old;
+      await sync.run();
+      final saved = await db.select(db.localNotes).getSingle();
+      expect(saved.serverRevision, 2);
+      expect(saved.content, 'two');
+    },
+  );
+
+  test(
+    'a failed ack transaction rolls back revision and retries the same ID',
+    () async {
+      await repository.saveNote(note('local'));
+      await db.customStatement(
+        "CREATE TRIGGER fail_ack BEFORE DELETE ON sync_outbox BEGIN SELECT RAISE(ABORT, 'fail'); END;",
+      );
+      await expectLater(sync.run(), throwsA(anything));
+      expect((await db.select(db.localNotes).getSingle()).serverRevision, 0);
+      expect(await db.select(db.syncOutbox).get(), hasLength(1));
+      await db.customStatement('DROP TRIGGER fail_ack');
+      await sync.run();
+      expect(remote.requests.last.params, remote.requests.first.params);
+      expect(remote.receipts, hasLength(1));
+    },
+  );
+
+  test(
+    'edit against a tombstone retains both the draft and deletion',
+    () async {
+      await repository.saveNote(note('original'));
+      await sync.run();
+      remote.rows['notes']!['n']!.addAll({
+        'revision': 2,
+        'deleted_at': '2026-02-03T00:00:00Z',
+      });
+      await repository.saveNote(note('draft'));
+      await sync.run();
+      final pending = await db.select(db.syncOutbox).getSingle();
+      final conflict = jsonDecode(pending.conflictPayload!) as Map;
+      expect(conflict['current_revision'], 2);
+      expect(conflict['deleted_at'], isNotNull);
+      for (final keep in [true, false]) {
+        await expectLater(
+          repository.resolveNoteConflict('n', keepLocal: keep),
+          throwsStateError,
+        );
+      }
+      expect(await db.select(db.syncOutbox).getSingle(), pending);
+      expect((await repository.watchNotes('g').first).single.content, 'draft');
+    },
+  );
 
   test(
     'M3-05 multi-device note conflict is detected without data loss and resolves keepLocal or useRemote',
@@ -254,6 +515,7 @@ void main() {
         'user_id': 'A',
         'grammar_id': 'g',
         'content': 'Bản sửa từ thiết bị thứ 2 (Cloud)',
+        'revision': 2,
         'updated_at': DateTime.utc(2026, 5, 2).toIso8601String(),
         'deleted_at': null,
       };
@@ -280,6 +542,8 @@ void main() {
       final conflicts = await repository.watchNoteConflicts().first;
       expect(conflicts, hasLength(1));
       expect(conflicts.single.noteId, 'n');
+      expect(remote.requests.last.base, 1);
+      final conflictedId = remote.requests.last.operationId;
       expect(conflicts.single.localContent, 'Bản sửa cục bộ trên máy này');
       expect(
         conflicts.single.remoteContent,
@@ -290,6 +554,9 @@ void main() {
       await repository.resolveNoteConflict('n', keepLocal: true);
       expect(await repository.watchNoteConflicts().first, isEmpty);
       await sync.run();
+      expect(remote.requests.last.operationId, isNot(conflictedId));
+      expect(remote.requests.last.base, 2);
+      expect((await db.select(db.localNotes).getSingle()).serverRevision, 3);
       expect(
         remote.rows['notes']!['n']!['content'],
         'Bản sửa cục bộ trên máy này',

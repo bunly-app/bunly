@@ -45,6 +45,11 @@ void main() {
       final file = File('${directory.path}/test.sqlite');
       var db = AppDatabase(NativeDatabase(file));
       SupabaseLearningRemote? remote;
+      final otherSession = SupabaseClient(
+        config.supabaseUrl,
+        config.supabaseAnonKey,
+      );
+      SupabaseLearningRemote? otherRemote;
       AppDatabase? second;
       try {
         await Authenticate(SupabaseAuthRepository(a))(emailA, password);
@@ -98,8 +103,23 @@ void main() {
           namespace: config.namespace,
           ownerId: owner,
         );
+        final pending = await db.select(db.syncOutbox).get();
+        final create = PersonalMutation.fromOutbox(
+          pending.singleWhere((op) => op.entityTable == 'notes'),
+        );
         await sync.run();
         expect(await db.select(db.syncOutbox).get(), isEmpty);
+        final replay = await remote.push(create);
+        expect(replay.status, PersonalStatus.duplicateAck);
+        expect(replay.snapshot!.revision, 1);
+        expect((await db.select(db.localNotes).getSingle()).serverRevision, 1);
+        expect(
+          {
+            for (final record in await db.select(db.personalRecords).get())
+              record.entityTable: record.serverRevision,
+          },
+          {'profiles': 2, 'saved_grammar': 1, 'progress': 1},
+        );
         expect(
           (await a.from('notes').select().eq('id', id)).single['content'],
           'M2 connected',
@@ -127,12 +147,23 @@ void main() {
           'M2 connected',
         );
         second = AppDatabase(NativeDatabase.memory());
-        await LearningSync(
+        await Authenticate(SupabaseAuthRepository(otherSession))(
+          emailA,
+          password,
+        );
+        otherRemote = SupabaseLearningRemote(
+          otherSession,
+          url: config.supabaseUrl,
+          key: config.supabaseAnonKey,
+          ownerId: owner,
+        );
+        final secondSync = LearningSync(
           second,
-          remote,
+          otherRemote,
           namespace: config.namespace,
           ownerId: owner,
-        ).run();
+        );
+        await secondSync.run();
         final downloaded = LocalLearningRepository(
           second,
           namespace: config.namespace,
@@ -165,6 +196,25 @@ void main() {
           (await a.from('notes').select().eq('id', id)).single['content'],
           'edited',
         );
+        // The second session still has revision 1. Its clock cannot win.
+        await SaveNote(downloaded)(
+          Note(
+            id: id,
+            grammarId: grammarId,
+            content: 'other edit',
+            updatedAt: DateTime.now().toUtc().add(const Duration(days: 1)),
+          ),
+        );
+        await secondSync.run();
+        final conflict = (await downloaded.watchNoteConflicts().first).single;
+        expect(conflict.localContent, 'other edit');
+        expect(conflict.remoteContent, 'edited');
+        expect((await otherRemote.fetch('notes', owner)).single.revision, 2);
+        await downloaded.resolveNoteConflict(id, keepLocal: false);
+        expect(
+          (await second.select(second.localNotes).getSingle()).serverRevision,
+          2,
+        );
         await reopened.deleteNote(id);
         await reopened.setSaved(grammarId, false);
         await sync.run();
@@ -173,10 +223,22 @@ void main() {
           isNotNull,
         );
         expect(await reopened.watchNotes(grammarId).first, isEmpty);
+        await secondSync.run();
+        expect(await downloaded.watchNotes(grammarId).first, isEmpty);
+        expect(
+          (await second.select(second.localNotes).getSingle()).serverRevision,
+          3,
+        );
+        expect(
+          (await downloaded.watchSummary().first).saved,
+          isNot(contains(grammarId)),
+        );
         await a.auth.signOut();
         await expectLater(sync.run(), throwsStateError);
       } finally {
         await second?.close();
+        await otherRemote?.dispose();
+        await otherSession.dispose();
         await remote?.dispose();
         await db.close();
         await a.dispose();

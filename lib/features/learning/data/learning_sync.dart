@@ -2,13 +2,176 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/validation.dart';
 
 import '../../../core/database/app_database.dart';
 
+String _idColumn(String table) => switch (table) {
+  'profiles' => 'user_id',
+  'notes' => 'id',
+  'saved_grammar' || 'progress' => 'grammar_id',
+  _ => throw const FormatException('Unknown personal record'),
+};
+
+const _fields = {
+  'profiles': ['display_name', 'jlpt_level', 'goal', 'daily_minutes'],
+  'notes': ['grammar_id', 'content'],
+  'saved_grammar': <String>[],
+  'progress': ['status'],
+};
+
+/// Only the six RPC arguments are sent. Local timestamps, owner and conflict
+/// metadata never become part of the business payload.
+class PersonalMutation {
+  PersonalMutation.fromOutbox(SyncOutboxData op)
+    : ownerId = op.ownerId,
+      table = op.entityTable,
+      recordId = op.recordId,
+      operationId = op.operationId,
+      base = op.baseRevision ?? (throw const FormatException('Missing base')),
+      delete = op.operationType == 'delete' {
+    final row = jsonDecode(op.payload);
+    if (row is! Map<String, dynamic> ||
+        row['user_id'] != op.ownerId ||
+        row[_idColumn(table)] != recordId ||
+        !UuidValidation.isValidUUID(fromString: operationId) ||
+        base < 0 ||
+        (!delete && op.operationType != 'upsert') ||
+        delete != (row['deleted_at'] != null) ||
+        (delete && table != 'notes' && table != 'saved_grammar')) {
+      throw const FormatException('Invalid personal operation');
+    }
+    payload = Map.unmodifiable({
+      if (!delete)
+        for (final key in _fields[table]!) key: row[key],
+    });
+    if (payload.values.contains(null)) {
+      throw const FormatException('Incomplete payload');
+    }
+  }
+
+  final String ownerId, table, recordId, operationId;
+  final int base;
+  final bool delete;
+  late final Map<String, dynamic> payload;
+
+  Map<String, dynamic> get params => {
+    'p_operation_id': operationId,
+    'p_entity_table': table,
+    'p_record_id': recordId,
+    'p_base_revision': base,
+    'p_delete': delete,
+    'p_payload': payload,
+  };
+}
+
+class PersonalSnapshot {
+  PersonalSnapshot._(this.id, this.revision, this.record, this.deletedAt);
+  final String id;
+  final int revision;
+  final Map<String, dynamic>? record;
+  final DateTime? deletedAt;
+
+  factory PersonalSnapshot.read(
+    String table,
+    String ownerId,
+    Map<String, dynamic> row,
+  ) {
+    final id = row['record_id'];
+    final revision = row['revision'];
+    final record = row['server_record'];
+    final deleted = row['deleted_at'];
+    if (id is! String ||
+        id.isEmpty ||
+        revision is! int ||
+        revision < 1 ||
+        !row.containsKey('deleted_at') ||
+        !row.containsKey('server_record') ||
+        (table == 'profiles' && id != ownerId) ||
+        (record == null && deleted == null)) {
+      throw const FormatException('Invalid server snapshot');
+    }
+    final deletedAt = deleted == null
+        ? null
+        : DateTime.parse(deleted as String);
+    if (record != null) {
+      if (record is! Map<String, dynamic> ||
+          record['user_id'] != ownerId ||
+          record[_idColumn(table)] != id ||
+          _fields[table]!.any(
+            (key) => record[key] is! String && key != 'daily_minutes',
+          ) ||
+          (table == 'profiles' && record['daily_minutes'] is! int) ||
+          (record['deleted_at'] == null
+                  ? null
+                  : DateTime.parse(record['deleted_at'] as String)) !=
+              deletedAt) {
+        throw const FormatException('Unexpected server record');
+      }
+      DateTime.parse(record['updated_at'] as String);
+    }
+    return PersonalSnapshot._(id, revision, record, deletedAt);
+  }
+}
+
+enum PersonalStatus {
+  applied,
+  duplicateAck,
+  conflict,
+  operationMismatch,
+  legacyReceiptUnverified,
+}
+
+class PersonalReply {
+  PersonalReply._(this.status, [this.snapshot]);
+  final PersonalStatus status;
+  final PersonalSnapshot? snapshot;
+
+  factory PersonalReply.fromRpc(
+    PersonalMutation op,
+    String ownerId,
+    Map<String, dynamic> response,
+  ) {
+    final status = switch (response['status']) {
+      'applied' => PersonalStatus.applied,
+      'duplicate_ack' => PersonalStatus.duplicateAck,
+      'conflict' => PersonalStatus.conflict,
+      'operation_mismatch' => PersonalStatus.operationMismatch,
+      'legacy_receipt_unverified' => PersonalStatus.legacyReceiptUnverified,
+      _ => throw const FormatException('Unknown RPC result'),
+    };
+    if (status == PersonalStatus.operationMismatch ||
+        status == PersonalStatus.legacyReceiptUnverified) {
+      return PersonalReply._(status);
+    }
+    final conflict = status == PersonalStatus.conflict;
+    final record = response[conflict ? 'server_record' : 'record'];
+    if (conflict && response['current_revision'] == 0 && record == null) {
+      return PersonalReply._(status);
+    }
+    if (!conflict &&
+        (record is! Map<String, dynamic> ||
+            response['revision'] != op.base + 1 ||
+            (record['deleted_at'] != null) != op.delete ||
+            op.payload.entries.any((e) => record[e.key] != e.value))) {
+      throw const FormatException('Invalid acknowledgement');
+    }
+    return PersonalReply._(
+      status,
+      PersonalSnapshot.read(op.table, ownerId, {
+        'record_id': op.recordId,
+        'revision': response[conflict ? 'current_revision' : 'revision'],
+        'server_record': record,
+        'deleted_at': conflict ? response['deleted_at'] : record['deleted_at'],
+      }),
+    );
+  }
+}
+
 abstract interface class LearningRemote {
   bool ownsSession(String ownerId);
-  Future<void> upsert(String table, Map<String, dynamic> payload);
-  Future<List<Map<String, dynamic>>> fetch(String table, String ownerId);
+  Future<PersonalReply> push(PersonalMutation op);
+  Future<List<PersonalSnapshot>> fetch(String table, String ownerId);
 }
 
 class SupabaseLearningRemote implements LearningRemote {
@@ -16,7 +179,7 @@ class SupabaseLearningRemote implements LearningRemote {
     this.authClient, {
     required String url,
     required String key,
-    required String ownerId,
+    required this.ownerId,
   }) : client = SupabaseClient(
          url,
          key,
@@ -29,48 +192,76 @@ class SupabaseLearningRemote implements LearningRemote {
            return session.accessToken;
          },
        );
+  final String ownerId;
   final SupabaseClient authClient;
   final SupabaseClient client;
   Future<void> dispose() => client.dispose();
   @override
   bool ownsSession(String ownerId) =>
+      this.ownerId == ownerId &&
       authClient.auth.currentSession != null &&
       authClient.auth.currentUser?.id == ownerId;
-  @override
-  Future<void> upsert(String table, Map<String, dynamic> payload) async {
-    final conflict = switch (table) {
-      'profiles' => 'user_id',
-      'notes' => 'id',
-      _ => 'user_id,grammar_id',
-    };
-    await client.from(table).upsert(payload, onConflict: conflict);
+
+  void _checkOwner(String owner) {
+    if (!ownsSession(owner)) throw StateError('Session owner changed');
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetch(String table, String ownerId) async {
-    final result = <Map<String, dynamic>>[];
-    for (var start = 0; ; start += 500) {
-      final rows = await client
-          .from(table)
-          .select()
-          .eq('user_id', ownerId)
-          .order(
-            table == 'notes'
-                ? 'id'
-                : table == 'profiles'
-                ? 'user_id'
-                : 'grammar_id',
-          )
-          .range(start, start + 499);
-      result.addAll(rows);
-      if (rows.length < 500) return result;
+  Future<PersonalReply> push(PersonalMutation op) async {
+    _checkOwner(op.ownerId);
+    // Seeded grammar keys are PostgreSQL UUIDs, not necessarily RFC v4.
+    for (final id in [
+      op.recordId,
+      if (op.table == 'notes' && !op.delete) op.payload['grammar_id'],
+    ]) {
+      if (id is! String || !_uuid.hasMatch(id)) {
+        throw const FormatException('Invalid record ID');
+      }
+    }
+    final result = await client.rpc<Map<String, dynamic>>(
+      'bunly_sync_personal_record',
+      params: op.params,
+    );
+    _checkOwner(ownerId);
+    return PersonalReply.fromRpc(op, ownerId, result);
+  }
+
+  static final _uuid = RegExp(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$');
+
+  @override
+  Future<List<PersonalSnapshot>> fetch(String table, String ownerId) async {
+    const limit = 500;
+    final result = <PersonalSnapshot>[];
+    String? cursor;
+    while (true) {
+      _checkOwner(ownerId);
+      final rows = await client.rpc<List<dynamic>>(
+        'bunly_read_personal_records',
+        params: {
+          'p_entity_table': table,
+          'p_after_record_id': cursor,
+          'p_limit': limit,
+        },
+      );
+      _checkOwner(ownerId);
+      for (final row in rows) {
+        final snapshot = PersonalSnapshot.read(
+          table,
+          ownerId,
+          row as Map<String, dynamic>,
+        );
+        if (cursor != null && snapshot.id.compareTo(cursor) <= 0) {
+          throw const FormatException('Invalid record cursor');
+        }
+        result.add(snapshot);
+        cursor = snapshot.id;
+      }
+      if (rows.length < limit) return result;
     }
   }
 }
 
-/// Single-device sync for M2 personal entities. Pending local writes take
-/// priority over pull. Practice attempts & revision conflict RPCs use the
-/// extended Drift v3 columns cleanly alongside this worker.
+/// Sync personal records only. Practice attempts have their own worker.
 class LearningSync {
   LearningSync(
     this.database,
@@ -113,109 +304,200 @@ class LearningSync {
               )
               ..orderBy([(r) => OrderingTerm.asc(r.sequence)]))
             .get();
-    final hasPendingNotePush = operations.any(
-      (op) => op.entityTable == 'notes' && op.conflictPayload == null,
-    );
-    final preSyncRemoteNotes = <String, Map<String, dynamic>>{};
-    if (hasPendingNotePush) {
-      _requireSession();
-      final existingRemoteNotes = await remote.fetch('notes', ownerId);
-      for (final row in existingRemoteNotes) {
-        final id = row['id'];
-        if (id is String) {
-          preSyncRemoteNotes[id] = row;
-        }
-      }
-    }
-
-    final conflictedNoteIds = <String>{
+    // The old server exposes the same write RPC without request binding.
+    // Require the new snapshot API before sending any operation.
+    _requireSession();
+    final profiles = await remote.fetch('profiles', ownerId);
+    _requireSession();
+    final blocked = {
       for (final op in operations)
-        if (op.entityTable == 'notes' && op.conflictPayload != null)
-          op.recordId,
+        if (op.conflictPayload != null) (op.entityTable, op.recordId),
     };
-
-    for (final operation in operations) {
+    var needsReview = false;
+    var profileWritten = false;
+    for (final original in operations) {
+      final key = (original.entityTable, original.recordId);
+      if (blocked.contains(key)) continue;
       _requireSession();
-      if (operation.conflictPayload != null) {
+      final current = await _current(original);
+      if (current == null) {
+        blocked.add(key);
         continue;
       }
-      if (operation.entityTable == 'notes' &&
-          conflictedNoteIds.contains(operation.recordId)) {
-        continue;
-      }
-      final payload = jsonDecode(operation.payload) as Map<String, dynamic>;
-      if (payload['user_id'] != ownerId ||
-          !m2Tables.contains(operation.entityTable)) {
-        throw StateError('Thao tác đồng bộ không hợp lệ.');
-      }
-
-      if (operation.entityTable == 'notes') {
-        final remoteRow = preSyncRemoteNotes[operation.recordId];
-        final forceResolve = payload['force_resolve'] == true;
-        final isDeleteTombstone = payload['deleted_at'] != null;
-        if (remoteRow != null && !forceResolve && !isDeleteTombstone) {
-          final localContent = payload['content'] as String? ?? '';
-          final remoteContent = remoteRow['content'] as String? ?? '';
-          final baseContent = payload['base_content'] as String?;
-          final localUpdatedAt = DateTime.tryParse(
-            payload['updated_at'] as String? ?? '',
-          )?.toUtc();
-          final remoteUpdatedAt = DateTime.tryParse(
-            remoteRow['updated_at'] as String? ?? '',
-          )?.toUtc();
-          final remoteRevision = (remoteRow['revision'] as num?)?.toInt() ?? 0;
-          final baseRevision = operation.baseRevision ?? 0;
-
-          final hasDivergentBase =
-              baseContent != null && remoteContent != baseContent;
-          final hasNewerRemoteRevision =
-              baseRevision > 0 && remoteRevision > baseRevision;
-          final hasNewerRemoteTimestamp =
-              localUpdatedAt != null &&
-              remoteUpdatedAt != null &&
-              remoteUpdatedAt.isAfter(localUpdatedAt);
-
-          if (remoteContent != localContent &&
-              (hasDivergentBase ||
-                  hasNewerRemoteRevision ||
-                  hasNewerRemoteTimestamp)) {
-            conflictedNoteIds.add(operation.recordId);
-            await (database.update(database.syncOutbox)..where(
-                  (r) =>
-                      r.sequence.equals(operation.sequence) &
-                      r.ownerId.equals(ownerId) &
-                      r.namespace.equals(namespace),
-                ))
-                .write(
-                  SyncOutboxCompanion(
-                    lastError: const Value('conflict'),
-                    conflictPayload: Value(jsonEncode(remoteRow)),
-                  ),
-                );
-            continue;
+      _requireSession();
+      var op = current;
+      try {
+        var request = PersonalMutation.fromOutbox(op);
+        // A signup creates exactly one default profile. Never rebase an
+        // offline edit on an existing, customized profile.
+        if (op.entityTable == 'profiles' && op.baseRevision == 0) {
+          if (!_signupProfile(profiles) || op.attempts != 0) {
+            throw const FormatException('Unknown profile base');
           }
+          final revision = profiles.single.revision;
+          final updated =
+              await (database.update(database.syncOutbox)..where(
+                    (r) =>
+                        _matches(r, op) &
+                        r.baseRevision.equals(0) &
+                        r.attempts.equals(0),
+                  ))
+                  .write(SyncOutboxCompanion(baseRevision: Value(revision)));
+          if (updated != 1) throw StateError('Pending profile changed');
+          op = op.copyWith(baseRevision: Value(revision));
+          request = PersonalMutation.fromOutbox(op);
         }
+        _requireSession();
+        final reply = await remote.push(request);
+        _requireSession();
+        final accepted = await _receive(op, reply);
+        if (!accepted) {
+          blocked.add(key);
+          if (reply.status != PersonalStatus.conflict ||
+              op.entityTable != 'notes' ||
+              reply.snapshot == null) {
+            needsReview = true;
+          }
+        } else if (op.entityTable == 'profiles') {
+          profileWritten = true;
+        }
+      } on FormatException {
+        blocked.add(key);
+        needsReview = true;
       }
-
-      final remotePayload = Map<String, dynamic>.of(payload)
-        ..remove('base_content')
-        ..remove('force_resolve');
-      await remote.upsert(operation.entityTable, remotePayload);
-      _requireSession();
-      // Delete exactly this operation, never newer operations for the same record.
-      await (database.delete(database.syncOutbox)..where(
-            (r) =>
-                r.sequence.equals(operation.sequence) &
-                r.ownerId.equals(ownerId) &
-                r.namespace.equals(namespace),
-          ))
-          .go();
     }
     for (final table in m2Tables) {
       _requireSession();
-      final rows = await remote.fetch(table, ownerId);
+      final rows = table == 'profiles' && !profileWritten
+          ? profiles
+          : await remote.fetch(table, ownerId);
       _requireSession();
-      await database.transaction(() async {
+      await _pull(table, rows);
+    }
+    if (needsReview) throw StateError('Có dữ liệu chờ cần đối chiếu.');
+  }
+
+  bool _signupProfile(List<PersonalSnapshot> rows) {
+    if (rows.length != 1) return false;
+    final profile = rows.single;
+    return profile.id == ownerId &&
+        profile.revision == 1 &&
+        profile.deletedAt == null &&
+        (profile.record?['display_name'] == '' &&
+            profile.record?['jlpt_level'] == 'N5' &&
+            profile.record?['goal'] == '' &&
+            profile.record?['daily_minutes'] == 15);
+  }
+
+  Expression<bool> _matches($SyncOutboxTable r, SyncOutboxData op) =>
+      r.sequence.equals(op.sequence) &
+      r.namespace.equals(namespace) &
+      r.ownerId.equals(ownerId) &
+      r.entityTable.equals(op.entityTable) &
+      r.recordId.equals(op.recordId) &
+      r.operationId.equals(op.operationId) &
+      r.operationType.equals(op.operationType) &
+      r.payload.equals(op.payload) &
+      r.conflictPayload.isNull();
+
+  Future<SyncOutboxData?> _current(SyncOutboxData op) => (database.select(
+    database.syncOutbox,
+  )..where((r) => _matches(r, op))).getSingleOrNull();
+
+  Future<bool> _receive(
+    SyncOutboxData op,
+    PersonalReply reply,
+  ) => database.transaction(() async {
+    _requireSession();
+    if (await _current(op) != op) throw StateError('Pending operation changed');
+    final snapshot = reply.snapshot;
+    switch (reply.status) {
+      case PersonalStatus.conflict:
+      case PersonalStatus.operationMismatch:
+      case PersonalStatus.legacyReceiptUnverified:
+        final noteConflict =
+            op.entityTable == 'notes' &&
+            reply.status == PersonalStatus.conflict &&
+            snapshot != null;
+        await (database.update(
+          database.syncOutbox,
+        )..where((r) => _matches(r, op))).write(
+          SyncOutboxCompanion(
+            lastError: Value(reply.status.name),
+            // Keep the flat format consumed by watchNoteConflicts.
+            conflictPayload: noteConflict
+                ? Value(
+                    jsonEncode({
+                      ...?snapshot.record,
+                      'current_revision': snapshot.revision,
+                      'deleted_at': snapshot.deletedAt?.toIso8601String(),
+                    }),
+                  )
+                : const Value.absent(),
+          ),
+        );
+        _requireSession();
+        return false;
+      case PersonalStatus.applied:
+      case PersonalStatus.duplicateAck:
+        final revision = snapshot!.revision;
+        // Update metadata only. The user may have edited during the request.
+        if (op.entityTable == 'notes') {
+          await (database.update(database.localNotes)..where(
+                (r) =>
+                    r.namespace.equals(namespace) &
+                    r.ownerId.equals(ownerId) &
+                    r.noteId.equals(op.recordId) &
+                    r.serverRevision.isSmallerThanValue(revision),
+              ))
+              .write(LocalNotesCompanion(serverRevision: Value(revision)));
+        } else {
+          await (database.update(database.personalRecords)..where(
+                (r) =>
+                    r.namespace.equals(namespace) &
+                    r.ownerId.equals(ownerId) &
+                    r.entityTable.equals(op.entityTable) &
+                    r.recordId.equals(op.recordId) &
+                    r.serverRevision.isSmallerThanValue(revision),
+              ))
+              .write(PersonalRecordsCompanion(serverRevision: Value(revision)));
+        }
+        await (database.delete(
+          database.syncOutbox,
+        )..where((r) => _matches(r, op))).go();
+        // A direct successor queued before this ACK still has its
+        // predecessor's base. Only advance that unsent request.
+        final next =
+            await (database.select(database.syncOutbox)
+                  ..where(
+                    (r) =>
+                        r.namespace.equals(namespace) &
+                        r.ownerId.equals(ownerId) &
+                        r.entityTable.equals(op.entityTable) &
+                        r.recordId.equals(op.recordId) &
+                        r.sequence.isBiggerThanValue(op.sequence),
+                  )
+                  ..orderBy([(r) => OrderingTerm.asc(r.sequence)])
+                  ..limit(1))
+                .getSingleOrNull();
+        if (next != null &&
+            next.baseRevision == op.baseRevision &&
+            next.operationId.isNotEmpty &&
+            next.operationId != op.operationId &&
+            next.attempts == 0 &&
+            next.lastError == null &&
+            next.conflictPayload == null) {
+          await (database.update(database.syncOutbox)
+                ..where((r) => _matches(r, next)))
+              .write(SyncOutboxCompanion(baseRevision: Value(revision)));
+        }
+        _requireSession();
+        return true;
+    }
+  });
+
+  Future<void> _pull(String table, List<PersonalSnapshot> rows) =>
+      database.transaction(() async {
         _requireSession();
         final pending =
             await (database.select(database.syncOutbox)..where(
@@ -226,52 +508,82 @@ class LearningSync {
                 ))
                 .get();
         final protectedIds = pending.map((r) => r.recordId).toSet();
-        for (final row in rows) {
-          if (row['user_id'] != ownerId) {
-            throw StateError('Sai chủ sở hữu dữ liệu.');
-          }
-          final id =
-              (table == 'notes'
-                      ? row['id']
-                      : table == 'profiles'
-                      ? row['user_id']
-                      : row['grammar_id'])
-                  as String;
+        for (final snapshot in rows) {
+          _requireSession();
+          final id = snapshot.id;
           if (protectedIds.contains(id)) continue;
+          final row = snapshot.record;
+          final revision = snapshot.revision;
           if (table == 'notes') {
-            await database
-                .into(database.localNotes)
-                .insertOnConflictUpdate(
-                  LocalNotesCompanion.insert(
-                    namespace: namespace,
-                    ownerId: ownerId,
-                    noteId: id,
-                    grammarId: row['grammar_id'] as String,
-                    content: row['content'] as String,
-                    updatedAt: DateTime.parse(row['updated_at'] as String),
-                    deletedAt: Value(
-                      row['deleted_at'] == null
-                          ? null
-                          : DateTime.parse(row['deleted_at'] as String),
+            final notes = database.localNotes;
+            if (row == null) {
+              // A hard-deleted legacy row has no content or grammar to insert.
+              await (database.update(notes)..where(
+                    (r) =>
+                        r.namespace.equals(namespace) &
+                        r.ownerId.equals(ownerId) &
+                        r.noteId.equals(id) &
+                        r.serverRevision.isSmallerOrEqualValue(revision),
+                  ))
+                  .write(
+                    LocalNotesCompanion(
+                      deletedAt: Value(snapshot.deletedAt),
+                      serverRevision: Value(revision),
                     ),
-                    serverRevision: const Value(1),
+                  );
+              continue;
+            }
+            final entry = LocalNotesCompanion.insert(
+              namespace: namespace,
+              ownerId: ownerId,
+              noteId: id,
+              grammarId: row['grammar_id'] as String,
+              content: row['content'] as String,
+              updatedAt: DateTime.parse(row['updated_at'] as String),
+              deletedAt: Value(snapshot.deletedAt),
+              serverRevision: Value(revision),
+            );
+            await database
+                .into(notes)
+                .insert(
+                  entry,
+                  onConflict: DoUpdate(
+                    (_) => entry,
+                    where: (r) =>
+                        r.serverRevision.isSmallerOrEqualValue(revision),
                   ),
                 );
           } else {
+            if (row == null && table != 'saved_grammar') {
+              throw StateError('Missing personal record');
+            }
+            final entry = PersonalRecordsCompanion.insert(
+              namespace: namespace,
+              ownerId: ownerId,
+              entityTable: table,
+              recordId: id,
+              payload: jsonEncode(
+                row ??
+                    {
+                      'user_id': ownerId,
+                      'grammar_id': id,
+                      'deleted_at': snapshot.deletedAt!.toIso8601String(),
+                    },
+              ),
+              serverRevision: Value(revision),
+            );
             await database
                 .into(database.personalRecords)
-                .insertOnConflictUpdate(
-                  PersonalRecordsCompanion.insert(
-                    namespace: namespace,
-                    ownerId: ownerId,
-                    entityTable: table,
-                    recordId: id,
-                    payload: jsonEncode(row),
+                .insert(
+                  entry,
+                  onConflict: DoUpdate(
+                    (_) => entry,
+                    where: (r) =>
+                        r.serverRevision.isSmallerOrEqualValue(revision),
                   ),
                 );
           }
         }
+        _requireSession();
       });
-    }
-  }
 }

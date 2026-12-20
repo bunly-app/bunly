@@ -13,23 +13,7 @@ import 'package:bunly/features/settings/domain/app_settings_repository.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _ControlledLearningRemote implements LearningRemote {
-  String user = 'A';
-  @override
-  bool ownsSession(String ownerId) => user == ownerId;
-
-  final List<String> upsertedTables = [];
-  @override
-  Future<void> upsert(String table, Map<String, dynamic> payload) async {
-    upsertedTables.add(table);
-  }
-
-  @override
-  Future<List<Map<String, dynamic>>> fetch(
-    String table,
-    String ownerId,
-  ) async => const [];
-}
+import 'learning_sync_test.dart' show ControlledRemote;
 
 class _ControlledPracticeRemote implements PracticeRemote {
   String user = 'A';
@@ -194,14 +178,14 @@ void main() {
       expect(outboxRows.first.operationId, isNotEmpty);
       expect(outboxRows.first.baseRevision, 0);
 
-      final learningRemote = _ControlledLearningRemote();
+      final learningRemote = ControlledRemote();
       await LearningSync(
         db,
         learningRemote,
         namespace: 'ns',
         ownerId: 'A',
       ).run();
-      expect(learningRemote.upsertedTables, ['notes']);
+      expect(learningRemote.requests.map((op) => op.table), ['notes']);
       // Practice outbox entry stays queued until PracticeSync drains it.
       expect(
         (await db.select(db.syncOutbox).get()).single.entityTable,

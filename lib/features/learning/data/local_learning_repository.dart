@@ -232,6 +232,16 @@ class LocalLearningRepository
           }
         }
 
+        // RPC conflicts carry the revision the learner actually saw. The
+        // existing two choices cannot safely restore a deleted note.
+        final revision =
+            conflictMap?['current_revision'] ?? conflictMap?['revision'];
+        if (revision is! int ||
+            revision < 1 ||
+            conflictMap?['deleted_at'] != null ||
+            localRow?.deletedAt != null) {
+          throw StateError('Cần đối chiếu lại phiên bản ghi chú.');
+        }
         await (database.delete(database.syncOutbox)..where(
               (t) =>
                   t.namespace.equals(namespace) &
@@ -255,7 +265,7 @@ class LocalLearningRepository
                   content: localRow.content,
                   updatedAt: nowUtc,
                   deletedAt: const Value(null),
-                  serverRevision: const Value(1),
+                  serverRevision: Value(revision),
                 ),
               );
           if (queueRemote) {
@@ -267,7 +277,7 @@ class LocalLearningRepository
                     ownerId: ownerId,
                     recordId: localRow.noteId,
                     operationId: Value(_uuid.v4()),
-                    baseRevision: const Value(1),
+                    baseRevision: Value(revision),
                     operationType: const Value('upsert'),
                     createdAt: Value(nowUtc),
                     payload: jsonEncode({
@@ -304,7 +314,7 @@ class LocalLearningRepository
                   content: remoteContent,
                   updatedAt: remoteUpdatedAt,
                   deletedAt: const Value(null),
-                  serverRevision: const Value(1),
+                  serverRevision: Value(revision),
                 ),
               );
         }
