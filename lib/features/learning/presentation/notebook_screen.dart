@@ -27,16 +27,104 @@ class NotebookScreen extends ConsumerStatefulWidget {
   ConsumerState<NotebookScreen> createState() => _NotebookScreenState();
 }
 
+enum _Resolution {
+  saving,
+  saved,
+  failed,
+  review;
+
+  bool get locked => this == saving || this == saved;
+}
+
+bool _sameVersion(NoteConflict a, NoteConflict b) =>
+    a.noteId == b.noteId &&
+    a.grammarId == b.grammarId &&
+    a.localContent == b.localContent &&
+    a.localUpdatedAt == b.localUpdatedAt &&
+    a.remoteContent == b.remoteContent &&
+    a.remoteUpdatedAt == b.remoteUpdatedAt;
+
 class _NotebookScreenState extends ConsumerState<NotebookScreen> {
   bool showNotes = false;
   String subFilter = 'Tất cả';
+
+  // Switching notebook tabs rebuilds the cards, so keep locks on the screen.
+  final _resolutions = <String, _Resolution>{};
+  int _session = 0;
+
+  NoteConflict? _currentConflict(String id) => ref
+      .read(noteConflictsProvider)
+      .asData
+      ?.value
+      .where((conflict) => conflict.noteId == id)
+      .firstOrNull;
+
+  Future<void> _resolve(NoteConflict shown, bool keepLocal, int session) async {
+    final id = shown.noteId;
+    if (!mounted || session != _session || _resolutions[id]?.locked == true) {
+      return;
+    }
+    final current = _currentConflict(id);
+    if (current == null) return;
+    if (!_sameVersion(shown, current)) {
+      setState(() => _resolutions[id] = _Resolution.review);
+      return;
+    }
+    final repo = ref.read(learningRepositoryProvider);
+    if (repo is! LocalLearningRepository) return;
+    setState(() => _resolutions[id] = _Resolution.saving);
+    var result = _Resolution.saved;
+    try {
+      await repo.resolveNoteConflict(id, keepLocal: keepLocal);
+    } catch (_) {
+      result = _Resolution.failed;
+    }
+    if (!mounted || session != _session) return;
+    final latest = _currentConflict(id);
+    setState(() {
+      if (latest == null) {
+        _resolutions.remove(id);
+      } else if (!_sameVersion(shown, latest)) {
+        _resolutions[id] = _Resolution.review;
+      } else {
+        // Keep a successful choice locked until Drift removes the conflict.
+        _resolutions[id] = result;
+      }
+    });
+    if (result == _Resolution.saved && keepLocal) {
+      // SyncBanner handles pending writes and retries separately from saving.
+      final sync = ref.read(learningSyncProvider);
+      if (sync != null) {
+        unawaited(sync.run().catchError((_) {}));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final overview = ref.watch(learningOverviewProvider);
     final notes = ref.watch(notebookNotesProvider);
     final conflictState = ref.watch(noteConflictsProvider);
-    final conflicts = conflictState.valueOrNull ?? const <NoteConflict>[];
+    final conflicts = conflictState.asData?.value ?? const <NoteConflict>[];
+    ref.listen(userProvider.select((user) => user.valueOrNull?.id), (_, _) {
+      _session++;
+      _resolutions.clear();
+    });
+    final session = _session;
+    ref.listen(noteConflictsProvider, (previous, next) {
+      final updated = next.asData?.value;
+      if (updated == null) return;
+      final byId = {for (final item in updated) item.noteId: item};
+      for (final old in previous?.asData?.value ?? const <NoteConflict>[]) {
+        if (_resolutions[old.noteId] == _Resolution.saving) continue;
+        final current = byId[old.noteId];
+        if (current == null) {
+          _resolutions.remove(old.noteId);
+        } else if (!_sameVersion(old, current)) {
+          _resolutions[old.noteId] = _Resolution.review;
+        }
+      }
+    });
     final pending = ref.watch(pendingSyncProvider);
     final isConnected = ref.watch(configProvider).connected;
     final colors = Theme.of(context).colorScheme;
@@ -134,10 +222,14 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
             const SizedBox(height: 10),
             for (final conflict in conflicts)
               Padding(
+                key: ValueKey(conflict.noteId),
                 padding: const EdgeInsets.only(bottom: 10),
                 child: _ConflictResolutionCard(
                   conflict: conflict,
                   point: pointById[conflict.grammarId],
+                  status: _resolutions[conflict.noteId],
+                  onResolve: (keepLocal) =>
+                      _resolve(conflict, keepLocal, session),
                 ),
               ),
           ],
@@ -606,27 +698,30 @@ class NotebookNote extends ConsumerWidget {
   }
 }
 
-class _ConflictResolutionCard extends ConsumerWidget {
-  const _ConflictResolutionCard({required this.conflict, required this.point});
+class _ConflictResolutionCard extends StatelessWidget {
+  const _ConflictResolutionCard({
+    required this.conflict,
+    required this.point,
+    required this.status,
+    required this.onResolve,
+  });
 
   final NoteConflict conflict;
   final GrammarPoint? point;
+  final _Resolution? status;
+  final ValueChanged<bool> onResolve;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final repo = ref.watch(learningRepositoryProvider);
-
-    Future<void> resolve(bool keepLocal) async {
-      if (repo is! LocalLearningRepository) return;
-      await repo.resolveNoteConflict(conflict.noteId, keepLocal: keepLocal);
-      if (keepLocal) {
-        final sync = ref.read(learningSyncProvider);
-        if (sync != null) {
-          unawaited(sync.run().catchError((_) {}));
-        }
-      }
-    }
+    final locked = status?.locked ?? false;
+    final message = switch (status) {
+      _Resolution.saving || _Resolution.saved => 'Đang lưu lựa chọn…',
+      _Resolution.failed => 'Chưa lưu được lựa chọn. Hãy thử lại.',
+      _Resolution.review =>
+        'Ghi chú đã thay đổi. Hãy xem lại hai bản trước khi chọn.',
+      null => null,
+    };
 
     return Container(
       key: ValueKey('conflict-card-${conflict.noteId}'),
@@ -704,6 +799,21 @@ class _ConflictResolutionCard extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 12),
+          if (message != null) ...[
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: status == _Resolution.failed
+                      ? colors.error
+                      : colors.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           Text(
             'Dùng bản trên máy chủ sẽ thay nội dung trên thiết bị.',
             style: Theme.of(context).textTheme.labelMedium,
@@ -711,7 +821,7 @@ class _ConflictResolutionCard extends ConsumerWidget {
           const SizedBox(height: 8),
           OutlinedButton.icon(
             key: ValueKey('conflict-use-remote-${conflict.noteId}'),
-            onPressed: () => resolve(false),
+            onPressed: locked ? null : () => onResolve(false),
             icon: const Icon(Icons.cloud_download_outlined, size: 18),
             label: const Text('Dùng bản trên máy chủ'),
           ),
@@ -723,7 +833,7 @@ class _ConflictResolutionCard extends ConsumerWidget {
           const SizedBox(height: 8),
           OutlinedButton.icon(
             key: ValueKey('conflict-keep-local-${conflict.noteId}'),
-            onPressed: () => resolve(true),
+            onPressed: locked ? null : () => onResolve(true),
             icon: const Icon(Icons.smartphone_outlined, size: 18),
             label: const Text('Giữ bản trên máy'),
           ),

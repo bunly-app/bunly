@@ -1,10 +1,21 @@
 import 'dart:async';
 import 'package:bunly/app/bunly_app.dart';
+import 'package:bunly/app/bunly_theme.dart';
+import 'package:bunly/app/config.dart';
 import 'package:bunly/app/providers.dart';
+import 'package:bunly/core/database/app_database.dart';
+import 'package:bunly/features/auth/domain/auth_repository.dart';
+import 'package:bunly/features/learning/data/learning_sync.dart';
+import 'package:bunly/features/learning/data/local_learning_repository.dart';
+import 'package:bunly/features/learning/domain/note.dart';
 import 'package:bunly/features/learning/domain/personal_repository.dart';
+import 'package:bunly/features/learning/presentation/notebook_screen.dart';
+import 'package:bunly/features/learning/presentation/sync_banner.dart';
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../data/learning_sync_test.dart' show ControlledRemote;
 import '../support/fake_practice_storage.dart';
 import 'app_test.dart' show WidgetGrammar, WidgetLearning;
 
@@ -48,7 +59,297 @@ class PersonalFake extends WidgetLearning {
   }
 }
 
+class _DelayedLearning extends LocalLearningRepository {
+  _DelayedLearning(super.database, String owner)
+    : super(namespace: _config.namespace, ownerId: owner, queueRemote: true);
+
+  final choices = <(String, bool)>[];
+  Completer<void>? gate;
+
+  @override
+  Future<void> resolveNoteConflict(
+    String noteId, {
+    required bool keepLocal,
+  }) async {
+    choices.add((noteId, keepLocal));
+    if (gate != null) await gate!.future;
+    await super.resolveNoteConflict(noteId, keepLocal: keepLocal);
+  }
+}
+
+const _config = AppConfig(connected: true);
+
 void main() {
+  group('Notebook conflict', () {
+    late AppDatabase db;
+    late _DelayedLearning repo;
+    late ControlledRemote remote;
+    late LearningSync sync;
+    late StreamController<AppUser> users;
+    final local = find.byKey(const ValueKey('conflict-keep-local-n'));
+    final server = find.byKey(const ValueKey('conflict-use-remote-n'));
+    final failure = find.text('Chưa lưu được lựa chọn. Hãy thử lại.');
+
+    void conflictTest(String name, WidgetTesterCallback body) {
+      testWidgets(name, (tester) async {
+        db = AppDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        repo = _DelayedLearning(db, 'A');
+        remote = ControlledRemote();
+        sync = LearningSync(
+          db,
+          remote,
+          namespace: repo.namespace,
+          ownerId: 'A',
+        );
+        users = StreamController<AppUser>.broadcast();
+        addTearDown(users.close);
+        try {
+          await body(tester);
+        } finally {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpAndSettle();
+          sync.stop();
+        }
+      });
+    }
+
+    Future<void> seedConflict(LearningSync worker, String id) async {
+      final owner = worker.ownerId;
+      final label = owner == 'A' ? id : '$owner $id';
+      final repository = owner == 'A' ? repo : _DelayedLearning(db, owner);
+      await repository.saveNote(
+        Note(
+          id: id,
+          grammarId: 'g',
+          content: 'local $label',
+          updatedAt: DateTime.utc(2026),
+        ),
+      );
+      final remote = worker.remote as ControlledRemote;
+      remote.rows.putIfAbsent('notes', () => {})[id] = {
+        'id': id,
+        'user_id': owner,
+        'grammar_id': 'g',
+        'content': 'remote $label',
+        'updated_at': DateTime.utc(2026, 2).toIso8601String(),
+      };
+      await worker.run();
+    }
+
+    Future<void> showNotebook(
+      WidgetTester tester, {
+      bool banner = false,
+      bool two = false,
+    }) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(450, 2200);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      if (two) await seedConflict(sync, 'm');
+      await seedConflict(sync, 'n');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            configProvider.overrideWithValue(_config),
+            databaseProvider.overrideWithValue(db),
+            userProvider.overrideWith((ref) async* {
+              yield const AppUser('A', 'a@example.test');
+              yield* users.stream;
+            }),
+            learningRepositoryProvider.overrideWith(
+              (ref) => ref.watch(userProvider).valueOrNull?.id == 'B'
+                  ? _DelayedLearning(db, 'B')
+                  : repo,
+            ),
+            grammarRepositoryProvider.overrideWithValue(WidgetGrammar()),
+            learningSyncProvider.overrideWithValue(sync),
+            practiceSyncProvider.overrideWithValue(null),
+          ],
+          child: MaterialApp(
+            theme: bunlyTheme(Brightness.light),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  if (banner) const SyncBanner(),
+                  Expanded(child: NotebookScreen(onBrowse: () {})),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(local, findsOneWidget);
+    }
+
+    conflictTest(
+      'locks both actions per note across rapid taps and tab changes',
+      (tester) async {
+        await showNotebook(tester, two: true);
+        final gate = repo.gate = Completer<void>();
+        await tester.tap(local);
+        await tester.tap(local);
+        await tester.tap(server);
+        await tester.pumpAndSettle();
+        expect(repo.choices, [('n', true)]);
+        expect(tester.widget<OutlinedButton>(local).onPressed, isNull);
+        expect(tester.widget<OutlinedButton>(server).onPressed, isNull);
+        expect(
+          find.bySemanticsLabel(RegExp('Đang lưu lựa chọn')),
+          findsOneWidget,
+        );
+        final other = find.byKey(const ValueKey('conflict-use-remote-m'));
+        expect(tester.widget<OutlinedButton>(other).onPressed, isNotNull);
+        await tester.tap(find.text('Ghi chú (2)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Mẫu đã lưu (0)'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<OutlinedButton>(server).onPressed, isNull);
+        expect(repo.choices, [('n', true)]);
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(local, findsNothing);
+        expect(other, findsOneWidget);
+        expect(remote.rows['notes']!['n']!['content'], 'local n');
+      },
+    );
+
+    conflictTest(
+      'local failure preserves both versions and permits one manual retry',
+      (tester) async {
+        await showNotebook(tester);
+        final before = await db.select(db.syncOutbox).get();
+        final gate = repo.gate = Completer<void>();
+        await tester.tap(server);
+        await tester.tap(local);
+        gate.completeError(StateError('write failed'));
+        await tester.pumpAndSettle();
+        expect(failure, findsOneWidget);
+        expect(find.text('local n'), findsOneWidget);
+        expect(find.text('remote n'), findsOneWidget);
+        expect(await db.select(db.syncOutbox).get(), equals(before));
+        expect(repo.choices, [('n', false)]);
+        expect(tester.widget<OutlinedButton>(local).onPressed, isNotNull);
+        repo.gate = null;
+        await tester.tap(server);
+        await tester.pumpAndSettle();
+        expect(repo.choices, [('n', false), ('n', false)]);
+        expect(failure, findsNothing);
+        expect(server, findsNothing);
+        expect(
+          (await db.select(db.localNotes).getSingle()).content,
+          'remote n',
+        );
+        expect(await db.select(db.syncOutbox).get(), isEmpty);
+        expect(remote.calls, 0);
+      },
+    );
+
+    conflictTest(
+      'sync retry sends the pending choice without resolving again',
+      (tester) async {
+        await showNotebook(tester, banner: true);
+        remote.offline = true;
+        await tester.tap(local);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        final pending = (await db.select(db.syncOutbox).get()).single;
+        expect(pending.conflictPayload, isNull);
+        expect(pending.operationId, isNotEmpty);
+        expect((await db.select(db.localNotes).getSingle()).content, 'local n');
+        expect(failure, findsNothing);
+        expect(local, findsNothing);
+        final retry = find.text('Chưa đồng bộ được. Chạm để thử lại.');
+        expect(retry, findsOneWidget);
+        remote.offline = false;
+        remote.duringUpsert = () async {
+          expect((await db.select(db.syncOutbox).get()).single, pending);
+        };
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        expect(repo.choices, [('n', true)]);
+        expect(remote.calls, 1);
+        expect(remote.rows['notes']!['n']!['content'], 'local n');
+        expect(await db.select(db.syncOutbox).get(), isEmpty);
+        expect(retry, findsNothing);
+      },
+    );
+
+    conflictTest(
+      'new content replaces stale feedback and requires a fresh choice',
+      (tester) async {
+        await showNotebook(tester);
+        final gate = repo.gate = Completer<void>();
+        await tester.tap(server);
+        await repo.saveNote(
+          Note(
+            id: 'n',
+            grammarId: 'g',
+            content: 'updated',
+            updatedAt: DateTime.utc(2026, 3),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<OutlinedButton>(local).onPressed, isNull);
+        gate.completeError(StateError('old choice'));
+        await tester.pumpAndSettle();
+        expect(find.text('updated'), findsOneWidget);
+        expect(find.textContaining('Hãy xem lại'), findsOneWidget);
+        expect(failure, findsNothing);
+        expect(repo.choices, [('n', false)]);
+        expect(tester.widget<OutlinedButton>(local).onPressed, isNotNull);
+      },
+    );
+
+    conflictTest(
+      'account switch isolates the same note ID from a late failure',
+      (tester) async {
+        final other = LearningSync(
+          db,
+          ControlledRemote()..user = 'B',
+          namespace: repo.namespace,
+          ownerId: 'B',
+        );
+        await seedConflict(other, 'n');
+        other.stop();
+        await showNotebook(tester);
+        final gate = repo.gate = Completer<void>();
+        await tester.tap(local);
+        users.add(const AppUser('B', 'b@example.test'));
+        await tester.pumpAndSettle();
+        gate.completeError(StateError('previous owner'));
+        await tester.pumpAndSettle();
+        expect(find.text('local n'), findsNothing);
+        expect(find.text('remote n'), findsNothing);
+        expect(find.text('local B n'), findsOneWidget);
+        expect(find.text('remote B n'), findsOneWidget);
+        expect(tester.widget<OutlinedButton>(local).onPressed, isNotNull);
+        expect(find.textContaining('Hãy xem lại'), findsNothing);
+        expect(failure, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    conflictTest(
+      'closing during a save leaves the operation queued without a disposed ref',
+      (tester) async {
+        await showNotebook(tester);
+        final gate = repo.gate = Completer<void>();
+        await tester.tap(local);
+        await tester.pumpWidget(const SizedBox());
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          (await db.select(db.syncOutbox).get()).single.conflictPayload,
+          isNull,
+        );
+      },
+    );
+  });
+
   testWidgets('profile validates and saved/status UI uses domain commands', (
     tester,
   ) async {
