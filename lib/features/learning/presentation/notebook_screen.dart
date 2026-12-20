@@ -34,9 +34,9 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
   Widget build(BuildContext context) {
     final overview = ref.watch(learningOverviewProvider);
     final notes = ref.watch(notebookNotesProvider);
-    final conflicts =
-        ref.watch(noteConflictsProvider).valueOrNull ?? const <NoteConflict>[];
-    final pendingSyncCount = ref.watch(pendingSyncProvider).valueOrNull ?? 0;
+    final conflictState = ref.watch(noteConflictsProvider);
+    final conflicts = conflictState.valueOrNull ?? const <NoteConflict>[];
+    final pending = ref.watch(pendingSyncProvider);
     final isConnected = ref.watch(configProvider).connected;
     final colors = Theme.of(context).colorScheme;
     final tones = BunlyTones.of(context);
@@ -69,110 +69,66 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
           for (final point in data.points) point.id: point,
         };
 
+        final type = Theme.of(context).textTheme;
+        final needsReview = data.saved
+            .where((p) => data.summary.statusOf(p.id) == LearningStatus.review)
+            .length;
         final header = <Widget>[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'TỦ SÁCH TÍCH LŨY · Sổ học cá nhân',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: conflicts.isNotEmpty
-                            ? colors.tertiaryContainer
-                            : colors.surfaceContainerLowest.withValues(
-                                alpha: 0.85,
-                              ),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            conflicts.isNotEmpty
-                                ? Icons.merge_type_rounded
-                                : pendingSyncCount > 0
-                                ? Icons.cloud_upload_outlined
-                                : Icons.cloud_done_outlined,
-                            size: 13,
-                            color: conflicts.isNotEmpty
-                                ? colors.onTertiaryContainer
-                                : colors.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              conflicts.isNotEmpty
-                                  ? 'Có ${conflicts.length} xung đột cần xử lý'
-                                  : pendingSyncCount > 0
-                                  ? 'Chờ đồng bộ ($pendingSyncCount mục)'
-                                  : isConnected
-                                  ? 'Đã đồng bộ · Lưu trên máy'
-                                  : 'Lưu trên máy',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: conflicts.isNotEmpty
-                                        ? colors.onTertiaryContainer
-                                        : colors.onSurfaceVariant,
-                                    fontWeight: conflicts.isNotEmpty
-                                        ? FontWeight.w700
-                                        : null,
-                                  ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  'Sổ học',
+                  style: type.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    _BannerStatPill(
-                      icon: Icons.bookmark_outlined,
-                      label: '${data.saved.length} mẫu đã lưu',
-                      colors: colors,
-                    ),
-                    _BannerStatPill(
-                      icon: Icons.edit_note_outlined,
-                      label: loadedNotes != null
-                          ? '${loadedNotes.length} ghi chú'
-                          : 'Đang đọc ghi chú',
-                      colors: colors,
-                    ),
-                    _BannerStatPill(
-                      icon: Icons.schedule_outlined,
-                      label:
-                          '${data.saved.where((p) => data.summary.statusOf(p.id) == LearningStatus.review).length} cần ôn',
-                      colors: colors,
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+              _BannerStatPill(
+                icon: isConnected
+                    ? Icons.sync_outlined
+                    : Icons.phone_android_outlined,
+                label: !isConnected
+                    ? 'Bản demo · Lưu trên thiết bị'
+                    : pending.hasError
+                    ? 'Chưa đọc được hàng đợi đồng bộ'
+                    : pending.isLoading
+                    ? 'Đang kiểm tra đồng bộ…'
+                    : pending.requireValue > 0
+                    ? 'Đang chờ đồng bộ (${pending.requireValue})'
+                    : 'Không có mục chờ',
+                colors: colors,
+              ),
+            ],
           ),
+          if (conflictState.hasError) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Chưa đọc được trạng thái xung đột ghi chú.',
+              style: TextStyle(color: colors.error),
+            ),
+          ] else if (isConnected && conflictState.isLoading) ...[
+            const SizedBox(height: 8),
+            const Text('Đang kiểm tra xung đột ghi chú…'),
+          ],
+          if (conflicts.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                'Có ${conflicts.length} xung đột ghi chú trong Sổ học',
+                style: type.titleMedium?.copyWith(
+                  color: colors.tertiary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
           if (conflicts.isNotEmpty) ...[
             const SizedBox(height: 10),
             for (final conflict in conflicts)
@@ -184,13 +140,18 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                 ),
               ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
           Wrap(
             spacing: 8,
             runSpacing: 6,
             children: [
               ChoiceChip(
                 label: Text('Mẫu đã lưu (${data.saved.length})'),
+                labelStyle: type.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: !showNotes ? tones.onPrimaryFixed : colors.onSurface,
+                ),
+                selectedColor: tones.primaryFixed,
                 selected: !showNotes,
                 onSelected: (_) => setState(() => showNotes = false),
               ),
@@ -200,6 +161,11 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                       ? 'Ghi chú (${loadedNotes.length})'
                       : 'Ghi chú',
                 ),
+                labelStyle: type.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: showNotes ? tones.onPrimaryFixed : colors.onSurface,
+                ),
+                selectedColor: tones.primaryFixed,
                 selected: showNotes,
                 onSelected: (_) => setState(() {
                   showNotes = true;
@@ -208,29 +174,39 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final filter in [
-                  'Tất cả',
-                  'N5',
-                  'N4',
-                  if (!showNotes) 'Có ghi chú',
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FilterChip(
-                      label: Text(filter),
-                      selected: subFilter == filter,
-                      onSelected: (_) => setState(() => subFilter = filter),
-                    ),
-                  ),
-              ],
-            ),
+          const SizedBox(height: 12),
+          const Divider(height: 1),
+          const SizedBox(height: 12),
+          Text(
+            'Lọc theo',
+            style: type.labelMedium?.copyWith(color: colors.onSurfaceVariant),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final filter in [
+                'Tất cả',
+                'N5',
+                'N4',
+                if (!showNotes) 'Có ghi chú',
+              ])
+                FilterChip(
+                  label: Text(filter),
+                  selected: subFilter == filter,
+                  onSelected: (_) => setState(() => subFilter = filter),
+                ),
+            ],
+          ),
+          if (!showNotes && needsReview > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              '$needsReview mẫu đã đánh dấu cần ôn',
+              style: type.labelMedium,
+            ),
+          ],
+          const SizedBox(height: 16),
         ];
 
         if (!showNotes && data.saved.isNotEmpty) {
@@ -295,11 +271,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: Text(
-                                    'Ghi nhớ: ${note.content}',
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                  child: Text('Ghi nhớ: ${note.content}'),
                                 ),
                               ],
                             ),
@@ -308,7 +280,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                         LayoutBuilder(
                           builder: (context, constraints) {
                             final compact =
-                                constraints.maxWidth < 260 ||
+                                constraints.maxWidth < 380 ||
                                 MediaQuery.textScalerOf(context).scale(1) >
                                     1.35;
                             if (compact) {
@@ -345,7 +317,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                                     icon: const Icon(Icons.edit_note, size: 18),
                                     label: const Text(
                                       'Chi tiết và ghi chú',
-                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
                                     ),
                                   ),
                                 ),
@@ -383,7 +355,14 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
               ...header,
               LearningSection(
                 children: [
-                  const Text('Chưa có mẫu đã lưu phù hợp bộ lọc này.'),
+                  if (subFilter == 'Có ghi chú' && loadedNotes == null)
+                    Text(
+                      notes.hasError
+                          ? 'Chưa đọc được ghi chú. Mở mục Ghi chú để thử lại.'
+                          : 'Đang đọc ghi chú…',
+                    )
+                  else
+                    const Text('Chưa có mẫu đã lưu phù hợp bộ lọc này.'),
                   const SizedBox(height: 10),
                   OutlinedButton(
                     onPressed: () => setState(() => subFilter = 'Tất cả'),
@@ -443,29 +422,50 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
           controller: widget.scrollController,
           children: [
             ...header,
-            if (!showNotes)
+            if (!showNotes || loadedNotes != null)
               LearningSection(
                 children: [
                   Icon(
-                    Icons.bookmark_add_outlined,
+                    showNotes
+                        ? Icons.edit_note_outlined
+                        : Icons.bookmark_add_outlined,
                     size: 36,
                     color: colors.primary,
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Chưa có mẫu đã lưu. Mở một mẫu trong kho rồi chọn “Lưu mẫu”.',
+                  Text(
+                    showNotes ? 'Chưa có ghi chú.' : 'Chưa có mẫu đã lưu.',
+                    textAlign: TextAlign.center,
+                    style: type.titleMedium?.copyWith(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  const SizedBox(height: 14),
-                  OutlinedButton.icon(
+                  const SizedBox(height: 8),
+                  Text(
+                    showNotes
+                        ? 'Mở một mẫu ngữ pháp để viết ghi chú đầu tiên.'
+                        : 'Chọn “Lưu mẫu” trong trang chi tiết để xem lại ở đây.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
                     onPressed: widget.onBrowse,
-                    icon: const Icon(Icons.search),
-                    label: const Text('Đến kho ngữ pháp'),
+                    icon: const Icon(Icons.menu_book_outlined),
+                    label: Text(
+                      showNotes ? 'Chọn mẫu để ghi chú' : 'Đến kho ngữ pháp',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ],
               )
             else
               notes.when(
-                loading: () => const LinearProgressIndicator(),
+                skipLoadingOnRefresh: false,
+                loading: () => const LinearProgressIndicator(
+                  semanticsLabel: 'Đang đọc ghi chú',
+                ),
                 error: (_, _) => LearningSection(
                   children: [
                     Row(
@@ -483,19 +483,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                     ),
                   ],
                 ),
-                data: (_) => LearningSection(
-                  children: [
-                    Icon(
-                      Icons.edit_note_outlined,
-                      size: 36,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Chưa có ghi chú. Bạn có thể viết ghi chú trong trang chi tiết mẫu.',
-                    ),
-                  ],
-                ),
+                data: (_) => const SizedBox.shrink(),
               ),
           ],
         );
@@ -540,7 +528,7 @@ class NotebookNote extends ConsumerWidget {
                 ),
                 child: Text(
                   grammar.level,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: colors.onSurfaceVariant,
                   ),
@@ -548,9 +536,11 @@ class NotebookNote extends ConsumerWidget {
               ),
             Text(
               grammar?.pattern ?? 'Mẫu chưa có trong kho đã tải',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontSize: grammar == null ? 18 : 24,
+                height: 1.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             if (isConflicted)
               Container(
@@ -561,7 +551,7 @@ class NotebookNote extends ConsumerWidget {
                 ),
                 child: Text(
                   'Đang xung đột',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: colors.onTertiaryContainer,
                     fontWeight: FontWeight.w700,
                   ),
@@ -634,9 +624,9 @@ class _ConflictResolutionCard extends ConsumerWidget {
 
     return Container(
       key: ValueKey('conflict-card-${conflict.noteId}'),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: colors.tertiaryContainer.withValues(alpha: 0.45),
+        color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colors.tertiary, width: 1.5),
       ),
@@ -649,8 +639,8 @@ class _ConflictResolutionCard extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Xung đột đồng bộ đa thiết bị · ${point?.pattern ?? conflict.grammarId}',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  'Chọn bản ghi chú · ${point?.pattern ?? conflict.grammarId}',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: colors.onSurface,
                   ),
@@ -660,24 +650,22 @@ class _ConflictResolutionCard extends ConsumerWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Ghi chú này vừa được sửa trên cả thiết bị này lẫn máy chủ. Hãy chọn phiên bản bạn muốn giữ:',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            'Hai bản có nội dung khác nhau. Hãy đọc cả hai trước khi chọn bản muốn giữ.',
+            style: TextStyle(color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: colors.surface,
+              color: colors.surfaceContainerLow,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'BẢN TRÊN MÁY NÀY',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  'Bản trên máy này',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: colors.primary,
                     fontWeight: FontWeight.w800,
                   ),
@@ -698,8 +686,8 @@ class _ConflictResolutionCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'BẢN TRÊN MÁY CHỦ (THIẾT BỊ KHÁC)',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  'Bản trên máy chủ',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: colors.secondary,
                     fontWeight: FontWeight.w800,
                   ),
@@ -710,24 +698,28 @@ class _ConflictResolutionCard extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.end,
-            children: [
-              OutlinedButton.icon(
-                key: ValueKey('conflict-use-remote-${conflict.noteId}'),
-                onPressed: () => resolve(false),
-                icon: const Icon(Icons.cloud_download_outlined, size: 18),
-                label: const Text('Dùng bản trên máy chủ'),
-              ),
-              FilledButton.icon(
-                key: ValueKey('conflict-keep-local-${conflict.noteId}'),
-                onPressed: () => resolve(true),
-                icon: const Icon(Icons.smartphone_outlined, size: 18),
-                label: const Text('Giữ bản trên máy'),
-              ),
-            ],
+          Text(
+            'Dùng bản trên máy chủ sẽ thay nội dung trên thiết bị.',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: ValueKey('conflict-use-remote-${conflict.noteId}'),
+            onPressed: () => resolve(false),
+            icon: const Icon(Icons.cloud_download_outlined, size: 18),
+            label: const Text('Dùng bản trên máy chủ'),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Giữ bản trên máy sẽ dùng nội dung này để thay bản trên máy chủ khi đồng bộ.',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: ValueKey('conflict-keep-local-${conflict.noteId}'),
+            onPressed: () => resolve(true),
+            icon: const Icon(Icons.smartphone_outlined, size: 18),
+            label: const Text('Giữ bản trên máy'),
           ),
         ],
       ),
@@ -790,10 +782,10 @@ class _OfflineFooter extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-            'An tâm học mọi nơi: mẫu đã lưu và ghi chú luôn sẵn sàng trên thiết bị.',
+            'Bạn có thể xem lại nội dung đã lưu trên thiết bị khi ngoại tuyến.',
             style: Theme.of(
               context,
-            ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ).textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant),
           ),
         ),
       ],

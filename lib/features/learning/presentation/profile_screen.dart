@@ -43,7 +43,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (mounted) {
         ref.invalidate(analysisQuotaProvider);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã đồng bộ với máy chủ.')),
+          const SnackBar(
+            content: Text(
+              'Đã chạy đồng bộ. Xem trạng thái ghi chú trong Sổ học.',
+            ),
+          ),
         );
       }
     } catch (_) {
@@ -79,11 +83,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         : const AsyncData(0);
     final themePref = ref.watch(themeControllerProvider);
     final colors = Theme.of(context).colorScheme;
-
+    final type = Theme.of(context).textTheme;
+    final hint = type.bodyMedium?.copyWith(color: colors.onSurfaceVariant);
+    Widget heading(IconData icon, String title) => Semantics(
+      header: true,
+      child: Row(
+        children: [
+          Icon(icon, size: 22, color: colors.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              style: type.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontSize: 18,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     return Scaffold(
       appBar: AppBar(title: const Text('Hồ sơ & Cài đặt')),
       body: profile.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(
+          child: CircularProgressIndicator(semanticsLabel: 'Đang đọc hồ sơ'),
+        ),
         error: (_, _) => Center(
           child: TextButton.icon(
             onPressed: () => ref.invalidate(profileProvider),
@@ -103,83 +128,122 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                 children: [
                   LearningSection(
                     children: [
-                      TextField(
-                        controller: name,
-                        maxLength: 100,
-                        decoration: const InputDecoration(
-                          labelText: 'Tên hiển thị',
-                          prefixIcon: Icon(Icons.badge_outlined),
-                        ),
+                      heading(Icons.school_outlined, 'Hồ sơ học tập'),
+                      const SizedBox(height: 16),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final width = constraints.maxWidth;
+                          final largeText =
+                              MediaQuery.textScalerOf(context).scale(16) > 18;
+                          final twoColumns = width >= 560 && !largeText;
+                          final fieldWidth = twoColumns
+                              ? (width - 16) / 2
+                              : width;
+                          // Let long labels wrap above the input on narrow screens.
+                          final separateLabels = largeText || fieldWidth < 272;
+
+                          Widget field(
+                            String title,
+                            IconData icon,
+                            Widget Function(InputDecoration) input, {
+                            String? help,
+                          }) {
+                            final control = input(
+                              InputDecoration(
+                                labelText: separateLabels ? null : title,
+                                floatingLabelBehavior:
+                                    FloatingLabelBehavior.always,
+                                prefixIcon: Icon(icon),
+                              ),
+                            );
+                            return SizedBox(
+                              width: fieldWidth,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (separateLabels) ...[
+                                    ExcludeSemantics(
+                                      child: Text(
+                                        title,
+                                        style: type.titleSmall,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  Semantics(
+                                    label: separateLabels ? title : null,
+                                    child: control,
+                                  ),
+                                  if (help != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(help, style: hint),
+                                    ),
+                                ],
+                              ),
+                            );
+                          }
+
+                          return Wrap(
+                            spacing: 16,
+                            runSpacing: 12,
+                            children: [
+                              field(
+                                'Tên hiển thị',
+                                Icons.badge_outlined,
+                                (decoration) => TextField(
+                                  controller: name,
+                                  maxLength: 100,
+                                  decoration: decoration,
+                                ),
+                              ),
+                              field(
+                                'Trình độ JLPT',
+                                Icons.school_outlined,
+                                (decoration) => DropdownButtonFormField<String>(
+                                  initialValue: level,
+                                  isExpanded: true,
+                                  decoration: decoration,
+                                  items: ['N5', 'N4']
+                                      .map(
+                                        (v) => DropdownMenuItem(
+                                          value: v,
+                                          child: Text(v),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (v) =>
+                                      setState(() => level = v ?? level),
+                                ),
+                              ),
+                              field(
+                                'Mục tiêu',
+                                Icons.flag_outlined,
+                                (decoration) => TextField(
+                                  controller: goal,
+                                  maxLength: 500,
+                                  decoration: decoration,
+                                ),
+                                help: 'Ví dụ · Đọc truyện ngắn.',
+                              ),
+                              field(
+                                'Phút học',
+                                Icons.timer_outlined,
+                                (decoration) => TextField(
+                                  controller: minutes,
+                                  keyboardType: TextInputType.number,
+                                  decoration: decoration,
+                                ),
+                                help: 'Mỗi ngày từ 1 đến 1.440 phút.',
+                              ),
+                            ],
+                          );
+                        },
                       ),
-                      const SizedBox(height: 10),
-                      DropdownButtonFormField<String>(
-                        initialValue: level,
-                        decoration: const InputDecoration(
-                          labelText: 'Trình độ',
-                          prefixIcon: Icon(Icons.school_outlined),
-                        ),
-                        items: ['N5', 'N4']
-                            .map(
-                              (v) => DropdownMenuItem(value: v, child: Text(v)),
-                            )
-                            .toList(),
-                        onChanged: (v) => setState(() => level = v ?? level),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: goal,
-                        maxLength: 500,
-                        decoration: const InputDecoration(
-                          labelText: 'Mục tiêu',
-                          prefixIcon: Icon(Icons.flag_outlined),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: minutes,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Phút học mỗi ngày (1–1440)',
-                          prefixIcon: Icon(Icons.timer_outlined),
-                        ),
-                      ),
-                      if (save.hasError) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: colors.errorContainer,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            save.error is FormatException
-                                ? (save.error as FormatException).message
-                                : 'Chưa lưu được hồ sơ. Hãy thử lại.',
-                            style: TextStyle(color: colors.onErrorContainer),
-                          ),
-                        ),
-                      ],
-                      if (message != null) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: colors.secondaryContainer,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            message!,
-                            style: TextStyle(
-                              color: colors.onSecondaryContainer,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
                       const SizedBox(height: 14),
                       FilledButton(
                         onPressed: save.isLoading
@@ -207,35 +271,50 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               },
                         child: Text(save.isLoading ? 'Đang lưu…' : 'Lưu hồ sơ'),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  LearningSection(
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.palette_outlined,
-                            size: 20,
-                            color: colors.primary,
+                      if (save.hasError) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colors.errorContainer,
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
+                          child: Semantics(
+                            liveRegion: true,
                             child: Text(
-                              'Cài đặt giao diện',
-                              style: Theme.of(context).textTheme.titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                              save.error is FormatException
+                                  ? (save.error as FormatException).message
+                                  : 'Chưa lưu được hồ sơ. Hãy thử lại.',
+                              style: TextStyle(color: colors.onErrorContainer),
                             ),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Chọn chế độ hiển thị Sáng, Tối hoặc tự động theo thiết bị.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
                         ),
-                      ),
+                      ] else if (message != null && !save.isLoading) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colors.secondaryContainer,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              message!,
+                              style: TextStyle(
+                                color: colors.onSecondaryContainer,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  LearningSection(
+                    children: [
+                      heading(Icons.palette_outlined, 'Cài đặt giao diện'),
                       const SizedBox(height: 12),
                       Wrap(
                         spacing: 8,
@@ -279,100 +358,120 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Áp dụng ngay',
+                        style: type.titleSmall?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Đổi giao diện không tự lưu hồ sơ học tập.',
+                        style: hint,
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 24),
+                  LearningSection(
+                    children: [
+                      heading(Icons.sync_outlined, 'Đồng bộ'),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: connected
+                                ? colors.secondaryContainer
+                                : colors.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            connected
+                                ? 'Chế độ kết nối'
+                                : 'Bản demo · Lưu trên thiết bị',
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: connected
+                                      ? colors.onSecondaryContainer
+                                      : colors.onSurfaceVariant,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                      ),
+                      if (connected) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          pendingSync.hasError
+                              ? 'Chưa đọc được hàng đợi đồng bộ'
+                              : pendingSync.isLoading
+                              ? 'Đang kiểm tra hàng đợi…'
+                              : pendingSync.requireValue > 0
+                              ? 'Đang chờ đồng bộ (${pendingSync.requireValue})'
+                              : 'Không có mục chờ',
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: pendingSync.hasError
+                                    ? colors.error
+                                    : colors.onSurface,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Xem xung đột ghi chú trong Sổ học.',
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                        const SizedBox(height: 12),
+                      ] else ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Dữ liệu học tập và ghi chú được lưu trên thiết bị này.',
+                          style: hint,
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 24),
                   LearningSection(
                     children: [
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const BunlyLogoMark(size: 44, borderRadius: 12),
+                          const BunlyLogoMark(size: 36, borderRadius: 10),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(
-                                      connected
-                                          ? 'Tài khoản & Đồng bộ'
-                                          : 'Tài khoản cục bộ',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: connected
-                                            ? colors.secondaryContainer
-                                            : colors.surfaceContainerHigh,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        connected
-                                            ? 'Đã kết nối máy chủ'
-                                            : 'Chế độ ngoại tuyến',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: connected
-                                                  ? colors.onSecondaryContainer
-                                                  : colors.onSurfaceVariant,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                connected ? 'Tài khoản' : 'Tài khoản cục bộ',
+                                style: type.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 18,
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  connected
-                                      ? (user?.email.isNotEmpty == true
-                                            ? user!.email
-                                            : 'Phiên đăng nhập đang hoạt động')
-                                      : 'Dữ liệu, ghi chú và giao diện được lưu trực tiếp trên thiết bị.',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                ),
-                                if (connected) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    pendingSync.hasError
-                                        ? 'Chưa đọc được hàng đợi đồng bộ'
-                                        : (pendingSync.valueOrNull ?? 0) > 0
-                                        ? 'Tự đồng bộ: còn ${pendingSync.valueOrNull} mục chờ mạng'
-                                        : 'Tự động đồng bộ bật · Dữ liệu đã sao lưu',
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                  ),
-                                ],
-                              ],
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
-                      if (connected)
+                      const SizedBox(height: 12),
+                      if (connected) ...[
+                        Text(
+                          user?.email.isNotEmpty == true
+                              ? user!.email
+                              : 'Phiên đăng nhập đang hoạt động',
+                          style: hint,
+                        ),
+                        const SizedBox(height: 16),
                         Wrap(
                           spacing: 10,
-                          runSpacing: 10,
+                          runSpacing: 12,
                           children: [
                             OutlinedButton.icon(
                               onPressed: _syncing ? null : _syncNow,
@@ -427,7 +526,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                         );
                                       }
                                     },
-                              icon: const Icon(Icons.logout),
+                              icon: signOut.isLoading
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.logout),
                               label: Text(
                                 signOut.isLoading
                                     ? 'Đang đăng xuất…'
@@ -435,8 +542,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ),
                             ),
                           ],
-                        )
-                      else
+                        ),
+                      ] else ...[
+                        Text(
+                          'Xem trước các bước xác thực mà không kết nối máy chủ.',
+                          style: hint,
+                        ),
+                        const SizedBox(height: 12),
                         OutlinedButton.icon(
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
@@ -446,17 +558,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                           icon: const Icon(Icons.login_outlined),
                           label: const Text(
-                            'Mở giao diện Đăng nhập & Xác thực',
+                            'Xem trước đăng nhập',
+                            textAlign: TextAlign.center,
                           ),
                         ),
+                      ],
                     ],
-                  ),
-                  const SizedBox(height: 16),
-                  const LearningNotice(
-                    title: 'Lộ trình & thói quen học',
-                    icon: Icons.person_outline,
-                    message:
-                        'Cập nhật trình độ JLPT mục tiêu và thời lượng học mỗi ngày. Dữ liệu lưu trực tiếp trên thiết bị.',
                   ),
                 ],
               ),

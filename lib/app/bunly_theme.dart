@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
 
+const _cream = Color(0xFFFFF7DD);
+const _mint = Color(0xFFB4DEBD);
+const _teal = Color(0xFF91C4C3);
+const _blue = Color(0xFF80A1BA);
+const _ink = Color(0xFF111E16);
+
 @immutable
 class BunlyTones extends ThemeExtension<BunlyTones> {
   const BunlyTones({
@@ -35,37 +41,38 @@ class BunlyTones extends ThemeExtension<BunlyTones> {
   final Color statusMasteredFg;
 
   static const light = BunlyTones(
-    primaryFixed: Color(0xFFA9F3C0),
-    onPrimaryFixed: Color(0xFF00210F),
-    primaryFixedDim: Color(0xFF8ED6A5),
-    subtleBorder: Color(0xFFBFC9BF),
-    skeletonBase: Color(0xFFE0E7E1),
-    skeletonHighlight: Color(0xFFD6E7D8),
-    statusFreshBg: Color(0xFFE1F2E4),
-    statusFreshFg: Color(0xFF4F6355),
-    statusLearningBg: Color(0xFFCFE5D3),
-    statusLearningFg: Color(0xFF004F2B),
+    primaryFixed: _mint,
+    onPrimaryFixed: _ink,
+    primaryFixedDim: Color(0xFF487F80),
+    subtleBorder: Color(0xFFD5DCD6),
+    skeletonBase: Color(0xFFE5EAE6),
+    skeletonHighlight: Color(0xFFF5F7F4),
+    statusFreshBg: Color(0xFFEDF2EF),
+    statusFreshFg: Color(0xFF41504A),
+    statusLearningBg: _teal,
+    statusLearningFg: _ink,
     statusReviewBg: Color(0xFFFFDAD6),
     statusReviewFg: Color(0xFF93000A),
-    statusMasteredBg: Color(0xFFA9F3C0),
-    statusMasteredFg: Color(0xFF00210F),
+    statusMasteredBg: _mint,
+    statusMasteredFg: _ink,
   );
 
   static const dark = BunlyTones(
-    primaryFixed: Color(0xFF215236),
-    onPrimaryFixed: Color(0xFFC5F8D3),
-    primaryFixedDim: Color(0xFF5DA97A),
+    // Highlight backgrounds are also used at 35–45% opacity over dark cards.
+    primaryFixed: Color(0xFF234632),
+    onPrimaryFixed: _mint,
+    primaryFixedDim: _blue,
     subtleBorder: Color(0xFF394C3F),
     skeletonBase: Color(0xFF233529),
     skeletonHighlight: Color(0xFF2F4437),
     statusFreshBg: Color(0xFF223328),
     statusFreshFg: Color(0xFFAEC1B3),
-    statusLearningBg: Color(0xFF1F4B32),
-    statusLearningFg: Color(0xFFA9F3C0),
+    statusLearningBg: Color(0xFF1B393A),
+    statusLearningFg: _teal,
     statusReviewBg: Color(0xFF5E1B18),
     statusReviewFg: Color(0xFFFFDAD6),
-    statusMasteredBg: Color(0xFF1F6840),
-    statusMasteredFg: Color(0xFFCFFFE0),
+    statusMasteredBg: Color(0xFF234632),
+    statusMasteredFg: _mint,
   );
 
   static BunlyTones of(BuildContext context) =>
@@ -149,23 +156,21 @@ class BunlyTones extends ThemeExtension<BunlyTones> {
 
 ThemeData bunlyTheme(Brightness brightness) {
   final isDark = brightness == Brightness.dark;
-  final base = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF1F6840),
-    brightness: brightness,
-  );
+  final base = ColorScheme.fromSeed(seedColor: _teal, brightness: brightness);
   final colors = isDark
       ? base.copyWith(
-          primary: const Color(0xFF8ED6A5),
-          onPrimary: const Color(0xFF00391D),
-          primaryContainer: const Color(0xFF1F6840),
-          onPrimaryContainer: const Color(0xFFC5F8D3),
-          secondary: const Color(0xFFB6CCBB),
+          primary: _mint,
+          onPrimary: _ink,
+          // Progress also uses primaryContainer as the learning label color.
+          primaryContainer: _teal,
+          onPrimaryContainer: _ink,
+          secondary: const Color(0xFFBBD0DE),
           onSecondary: const Color(0xFF1E3225),
-          secondaryContainer: const Color(0xFF273D2F),
-          onSecondaryContainer: const Color(0xFFCFE5D3),
-          tertiary: const Color(0xFFB4CCBA),
-          tertiaryContainer: const Color(0xFF34493C),
-          onTertiaryContainer: const Color(0xFFD0E9D6),
+          secondaryContainer: const Color(0xFF1B393A),
+          onSecondaryContainer: _teal,
+          tertiary: _cream,
+          tertiaryContainer: const Color(0xFFBF9F60),
+          onTertiaryContainer: _ink,
           surface: const Color(0xFF0E1711),
           surfaceContainerLowest: const Color(0xFF132018),
           surfaceContainerLow: const Color(0xFF18261D),
@@ -173,8 +178,8 @@ ThemeData bunlyTheme(Brightness brightness) {
           surfaceContainerHigh: const Color(0xFF25382C),
           surfaceContainerHighest: const Color(0xFF2F4437),
           onSurface: const Color(0xFFE3F1E6),
-          onSurfaceVariant: const Color(0xFFAEC1B3),
-          outline: const Color(0xFF798B7E),
+          onSurfaceVariant: const Color(0xFFCDDCD3),
+          outline: const Color(0xFF90A69B),
           outlineVariant: const Color(0xFF394C3F),
           error: const Color(0xFFFFB4AB),
           onError: const Color(0xFF690005),
@@ -182,39 +187,53 @@ ThemeData bunlyTheme(Brightness brightness) {
           onErrorContainer: const Color(0xFFFFDAD6),
         )
       : base.copyWith(
-          primary: const Color(0xFF004F2B),
+          primary: const Color(0xFF164E39),
           onPrimary: Colors.white,
-          primaryContainer: const Color(0xFF1F6840),
-          onPrimaryContainer: const Color(0xFF9BE4B2),
-          secondary: const Color(0xFF4F6355),
+          primaryContainer: const Color(0xFF23595A),
+          onPrimaryContainer: _cream,
+          secondary: const Color(0xFF394F5C),
           onSecondary: Colors.white,
-          secondaryContainer: const Color(0xFFCFE5D3),
-          onSecondaryContainer: const Color(0xFF384B3E),
-          tertiary: const Color(0xFF34493C),
-          tertiaryContainer: const Color(0xFF4B6152),
-          onTertiaryContainer: const Color(0xFFC2DBC8),
-          surface: const Color(0xFFEDFEEF),
+          secondaryContainer: _teal,
+          onSecondaryContainer: _ink,
+          tertiary: const Color(0xFF5B411A),
+          tertiaryContainer: const Color(0xFF866423),
+          onTertiaryContainer: _cream,
+          surface: _cream,
           surfaceContainerLowest: Colors.white,
-          surfaceContainerLow: const Color(0xFFE7F8E9),
-          surfaceContainer: const Color(0xFFE1F2E4),
-          surfaceContainerHigh: const Color(0xFFDCECDE),
-          surfaceContainerHighest: const Color(0xFFD6E7D8),
-          onSurface: const Color(0xFF111E16),
+          surfaceContainerLow: const Color(0xFFF5F7F4),
+          surfaceContainer: const Color(0xFFEDF2EF),
+          surfaceContainerHigh: const Color(0xFFE3EBE8),
+          surfaceContainerHighest: const Color(0xFFD6E2DF),
+          onSurface: _ink,
           onSurfaceVariant: const Color(0xFF404941),
-          outline: const Color(0xFF707A71),
-          outlineVariant: const Color(0xFFBFC9BF),
+          outline: const Color(0xFF61716B),
+          outlineVariant: const Color(0xFFD5DCD6),
           error: const Color(0xFFBA1A1A),
           onError: Colors.white,
           errorContainer: const Color(0xFFFFDAD6),
           onErrorContainer: const Color(0xFF93000A),
         );
   final tones = isDark ? BunlyTones.dark : BunlyTones.light;
+  const buttonText = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+  final buttonShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(12),
+  );
 
   return ThemeData(
     colorScheme: colors,
     extensions: [tones],
     useMaterial3: true,
     fontFamilyFallback: const ['Noto Sans JP', 'Noto Sans'],
+    textTheme: const TextTheme(
+      headlineMedium: TextStyle(fontSize: 28, height: 1.5),
+      headlineSmall: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+      titleLarge: TextStyle(fontSize: 20, height: 1.4),
+      titleMedium: TextStyle(fontSize: 18, height: 1.5),
+      bodyLarge: TextStyle(fontSize: 16, height: 1.5),
+      bodyMedium: TextStyle(fontSize: 16, height: 1.5),
+      // Keep Material's bodySmall until the quota loading row can wrap.
+      labelMedium: TextStyle(fontSize: 14),
+    ),
     scaffoldBackgroundColor: colors.surface,
     appBarTheme: AppBarTheme(
       backgroundColor: colors.surface,
@@ -235,46 +254,60 @@ ThemeData bunlyTheme(Brightness brightness) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-      ),
+      style:
+          FilledButton.styleFrom(
+            backgroundColor: _blue,
+            foregroundColor: _ink,
+            disabledBackgroundColor: colors.surfaceContainerHighest,
+            disabledForegroundColor: colors.onSurfaceVariant,
+            minimumSize: const Size(48, 52),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            shape: buttonShape,
+            textStyle: buttonText,
+          ).copyWith(
+            side: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.disabled)) return BorderSide.none;
+              final focused = states.contains(WidgetState.focused);
+              return BorderSide(
+                color: focused && isDark ? _cream : _ink,
+                width: focused ? 3 : 1,
+              );
+            }),
+          ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 46),
+        minimumSize: const Size(48, 52),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        shape: buttonShape,
+        side: BorderSide(color: colors.outline),
+        textStyle: buttonText,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        minimumSize: const Size(0, 44),
+        minimumSize: const Size(48, 52),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        shape: buttonShape,
+        textStyle: buttonText,
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       height: 70,
       backgroundColor: colors.surface,
-      indicatorColor: colors.secondaryContainer,
+      indicatorColor: _mint,
       elevation: 0,
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
           color: states.contains(WidgetState.selected)
-              ? colors.primary
+              ? _ink
               : colors.onSurfaceVariant,
           size: 24,
         ),
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => TextStyle(
-          fontSize: 12,
+          fontSize: 14,
           fontWeight: states.contains(WidgetState.selected)
               ? FontWeight.w700
               : FontWeight.w500,
@@ -285,11 +318,12 @@ ThemeData bunlyTheme(Brightness brightness) {
       ),
     ),
     chipTheme: ChipThemeData(
-      side: BorderSide.none,
+      side: BorderSide(color: colors.outline),
       backgroundColor: colors.surfaceContainer,
       selectedColor: colors.secondaryContainer,
+      checkmarkColor: colors.onSecondaryContainer,
       labelStyle: TextStyle(
-        color: colors.onSurfaceVariant,
+        color: colors.onSurface,
         fontWeight: FontWeight.w500,
       ),
       secondaryLabelStyle: TextStyle(
@@ -297,27 +331,23 @@ ThemeData bunlyTheme(Brightness brightness) {
         fontWeight: FontWeight.w600,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: colors.surfaceContainerLow,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      fillColor: colors.surfaceContainerLowest,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(
-          color: colors.outlineVariant.withValues(alpha: 0.65),
-        ),
+        borderSide: BorderSide(color: colors.outline),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(
-          color: colors.outlineVariant.withValues(alpha: 0.5),
-        ),
+        borderSide: BorderSide(color: colors.outline),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: colors.primary, width: 1.8),
+        borderSide: BorderSide(color: colors.primary, width: 2),
       ),
     ),
     snackBarTheme: SnackBarThemeData(

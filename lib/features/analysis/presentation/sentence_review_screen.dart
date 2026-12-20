@@ -291,170 +291,209 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
               .map((example) => example.japanese)
               .toList()
         : const <String>[];
-    final charCount = text.text.trim().runes.length;
+    final charCount = normalizeAnalysisText(text.text).runes.length;
     final busy = submitting || scanning || listening;
+    final status = quota.asData?.value;
+    final preferLocal =
+        !quota.isLoading &&
+        !quota.hasError &&
+        status != null &&
+        status.hasEntitlement &&
+        status.remainingQuota == 0;
+    final theme = Theme.of(context);
+    final caption = theme.textTheme.labelMedium?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    final heading = theme.textTheme.titleMedium?.copyWith(
+      fontSize: 18,
+      fontWeight: FontWeight.w700,
+    );
+    final primaryAction = FilledButton.icon(
+      key: const ValueKey('sentence-primary-cta'),
+      onPressed: busy
+          ? null
+          : isAiConnected
+          ? _analyzeAi
+          : previewLocal,
+      style: preferLocal
+          ? FilledButton.styleFrom(
+              backgroundColor: colors.surface,
+              foregroundColor: colors.primary,
+              side: BorderSide(color: colors.outline),
+            )
+          : null,
+      icon: submitting
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(
+              isAiConnected ? Icons.auto_awesome : Icons.find_in_page_outlined,
+            ),
+      label: isAiConnected
+          ? Text(
+              pendingProcessing
+                  ? 'Kiểm tra lại kết quả AI'
+                  : 'Phân tích ngữ pháp AI',
+              textAlign: TextAlign.center,
+            )
+          : const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Xác nhận và đối chiếu mẫu', textAlign: TextAlign.center),
+                Text('Trên máy', style: TextStyle(fontSize: 14)),
+              ],
+            ),
+    );
+    final localAction = TextButton.icon(
+      key: const ValueKey('sentence-offline-ai-cta'),
+      onPressed: busy ? null : previewLocal,
+      icon: const Icon(Icons.find_in_page_outlined, size: 18),
+      style: preferLocal ? theme.filledButtonTheme.style : null,
+      label: const Text('Gợi ý ngữ pháp trên máy', textAlign: TextAlign.center),
+    );
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Xác nhận câu tiếng Nhật')),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          border: Border(
-            top: BorderSide(color: tones.subtleBorder.withValues(alpha: 0.35)),
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (error != null)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.errorContainer,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          error!,
-                          style: TextStyle(color: colors.onErrorContainer),
-                        ),
-                      ),
-                    FilledButton.icon(
-                      key: const ValueKey('sentence-primary-cta'),
-                      onPressed: busy
-                          ? null
-                          : isAiConnected
-                          ? _analyzeAi
-                          : previewLocal,
-                      icon: submitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(
-                              isAiConnected
-                                  ? Icons.auto_awesome
-                                  : Icons.arrow_forward,
-                            ),
-                      label: Text(
-                        submitting
-                            ? (isAiConnected ? 'Đang phân tích…' : 'Đang mở…')
-                            : isAiConnected
-                            ? (pendingProcessing
-                                  ? 'Kiểm tra lại kết quả AI'
-                                  : 'Phân tích ngữ pháp AI')
-                            : 'Xác nhận và đối chiếu mẫu',
-                      ),
-                    ),
-                    if (isAiConnected) ...[
-                      const SizedBox(height: 6),
-                      TextButton.icon(
-                        key: const ValueKey('sentence-offline-ai-cta'),
-                        onPressed: busy ? null : previewLocal,
-                        icon: const Icon(Icons.find_in_page_outlined, size: 18),
-                        label: const Text('Phân tích nhanh trên máy (Offline)'),
-                      ),
-                    ],
-                  ],
-                ),
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final available =
+        MediaQuery.sizeOf(context).height -
+        keyboard -
+        MediaQuery.paddingOf(context).vertical -
+        kToolbarHeight;
+    final inlineActions = available < 240;
+    final actions = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (error != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: colors.errorContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                error!,
+                style: TextStyle(color: colors.onErrorContainer),
               ),
             ),
           ),
-        ),
-      ),
+        if (preferLocal) ...[localAction, const SizedBox(height: 8)],
+        primaryAction,
+        if (isAiConnected && !preferLocal) ...[
+          const SizedBox(height: 8),
+          localAction,
+        ],
+      ],
+    );
+    return Scaffold(
+      appBar: AppBar(title: const Text('Kiểm tra câu')),
+      bottomNavigationBar: inlineActions
+          ? null
+          : Container(
+              margin: EdgeInsets.only(bottom: keyboard),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                border: Border(
+                  top: BorderSide(
+                    color: tones.subtleBorder.withValues(alpha: 0.35),
+                  ),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: 640,
+                      maxHeight: available * .48,
+                    ),
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                      child: actions,
+                    ),
+                  ),
+                ),
+              ),
+            ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: LearningPage(
             storageKey: 'sentence-review',
             children: [
-              LearningNotice(
-                title: isAiConnected
-                    ? 'Quét OCR trên máy & Phân tích AI'
-                    : 'Quét OCR trên máy · Chế độ ngoại tuyến',
-                icon: Icons.document_scanner_outlined,
-                message: isAiConnected
-                    ? 'Ảnh được đọc trực tiếp trên máy (hoạt động cả khi mất mạng). Chỉ văn bản tiếng Nhật bạn xác nhận mới được gửi tới máy chủ AI.'
-                    : 'Ảnh được nhận diện và hậu xử lý ngoại tuyến trên thiết bị, sau đó đối chiếu mẫu ngữ pháp N5/N4 ngay trên máy.',
-              ),
-              if (isAiConnected) ...[
-                const SizedBox(height: 10),
-                _QuotaBanner(
-                  quota: quota,
-                  formatResetUtc: _formatResetUtc,
-                  onRetry: () => ref.invalidate(analysisQuotaProvider),
-                ),
-              ],
-              const SizedBox(height: 14),
               LearningSection(
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.photo_camera_outlined,
-                        size: 20,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Quét chữ Nhật từ ảnh',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                  Text('Chọn cách nhập câu', style: heading),
+                  const SizedBox(height: 12),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final stacked =
+                          constraints.maxWidth <
+                          3 * MediaQuery.textScalerOf(context).scale(84) + 16;
+                      final width = stacked
+                          ? constraints.maxWidth
+                          : (constraints.maxWidth - 16) / 3;
+                      final style = OutlinedButton.styleFrom(
+                        minimumSize: Size(width, 52),
+                        maximumSize: Size(width, double.infinity),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 8,
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Chụp trang sách, bảng hoặc chọn ảnh có sẵn. Kết quả điền vào khung bên dưới để bạn sửa trước khi kiểm tra.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.tonalIcon(
-                        key: const ValueKey('ocr-camera-button'),
-                        onPressed: busy
-                            ? null
-                            : () => _scanOcr(OcrSource.camera),
-                        icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                        label: const Text('Chụp ảnh'),
-                      ),
-                      OutlinedButton.icon(
-                        key: const ValueKey('ocr-gallery-button'),
-                        onPressed: busy
-                            ? null
-                            : () => _scanOcr(OcrSource.gallery),
-                        icon: const Icon(
-                          Icons.photo_library_outlined,
-                          size: 18,
-                        ),
-                        label: const Text('Chọn ảnh'),
-                      ),
-                      OutlinedButton.icon(
-                        key: const ValueKey('voice-input-button'),
-                        onPressed: busy ? null : _listenVoice,
-                        icon: const Icon(Icons.mic_outlined, size: 18),
-                        label: const Text('Giọng nói (Micro)'),
-                      ),
-                    ],
+                      );
+                      Widget method(IconData icon, String label) => Flex(
+                        direction: stacked ? Axis.horizontal : Axis.vertical,
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(icon, size: 22),
+                          const SizedBox(height: 4, width: 8),
+                          if (stacked)
+                            Flexible(child: Text(label))
+                          else
+                            Text(label, textAlign: TextAlign.center),
+                        ],
+                      );
+                      return Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton(
+                            style: style,
+                            key: const ValueKey('ocr-camera-button'),
+                            onPressed: busy
+                                ? null
+                                : () => _scanOcr(OcrSource.camera),
+                            child: method(
+                              Icons.photo_camera_outlined,
+                              'Chụp ảnh',
+                            ),
+                          ),
+                          OutlinedButton(
+                            style: style,
+                            key: const ValueKey('ocr-gallery-button'),
+                            onPressed: busy
+                                ? null
+                                : () => _scanOcr(OcrSource.gallery),
+                            child: method(
+                              Icons.photo_library_outlined,
+                              'Chọn ảnh',
+                            ),
+                          ),
+                          OutlinedButton(
+                            style: style,
+                            key: const ValueKey('voice-input-button'),
+                            onPressed: busy ? null : _listenVoice,
+                            child: method(Icons.mic_outlined, 'Nói'),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                   if (scanning || listening) ...[
                     const SizedBox(height: 10),
@@ -462,11 +501,9 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                     const SizedBox(height: 6),
                     Text(
                       listening
-                          ? 'Đang lắng nghe giọng nói tiếng Nhật (ja-JP)…'
-                          : 'Đang nhận diện chữ Nhật trên thiết bị…',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                          ? 'Đang nghe tiếng Nhật…'
+                          : 'Đang đọc chữ Nhật trên máy…',
+                      style: caption,
                     ),
                   ],
                   if (ocrWarning != null) ...[
@@ -483,164 +520,18 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                       ),
                     ),
                   ],
-                  if (ocrApplied && ocrWarning == null) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: tones.primaryFixed.withValues(alpha: 0.45),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.verified_outlined,
-                                size: 16,
-                                color: tones.onPrimaryFixed,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Đã điền chữ từ OCR trên thiết bị (chưa gửi ra ngoài). Hãy rà lại Kanji, furigana và trợ từ.',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: tones.onPrimaryFixed,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (lastOcrDraft != null) ...[
-                            const SizedBox(height: 8),
-                            _OcrDiagnosticsBar(
-                              draft: lastOcrDraft!,
-                              onSelectSentence: busy
-                                  ? null
-                                  : (sentence) => setState(() {
-                                      text.text = sentence;
-                                      text.selection = TextSelection.collapsed(
-                                        offset: text.text.length,
-                                      );
-                                      error = null;
-                                      pendingProcessing = false;
-                                      _requestSession.reset();
-                                    }),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                  if (voiceApplied && ocrWarning == null) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: tones.primaryFixed.withValues(alpha: 0.45),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.record_voice_over_outlined,
-                                size: 16,
-                                color: tones.onPrimaryFixed,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Đã điền câu từ nhận diện giọng nói tiếng Nhật (ja-JP). Bạn có thể chọn câu gợi ý khác hoặc sửa lại trước khi phân tích.',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: tones.onPrimaryFixed,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (lastSpeechDraft != null) ...[
-                            const SizedBox(height: 8),
-                            _SpeechDiagnosticsBar(
-                              draft: lastSpeechDraft!,
-                              onSelectAlternative: busy
-                                  ? null
-                                  : (alt) => setState(() {
-                                      text.text = alt;
-                                      text.selection = TextSelection.collapsed(
-                                        offset: text.text.length,
-                                      );
-                                      error = null;
-                                      pendingProcessing = false;
-                                      _requestSession.reset();
-                                    }),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 16),
-              LearningSection(
-                children: [
+                  const SizedBox(height: 16),
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.edit_note_outlined,
-                            size: 20,
-                            color: colors.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              'Văn bản cần kiểm tra',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          '$charCount / $analysisMaxCodepoints ký tự',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: charCount > analysisMaxCodepoints
-                                    ? colors.error
-                                    : colors.secondary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                      ),
+                      Text('Nhập hoặc dán câu', style: heading),
+                      Text('$charCount ký tự', style: caption),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   TextField(
                     key: const ValueKey('sentence-input'),
                     controller: text,
@@ -649,9 +540,10 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                     minLines: 3,
                     maxLines: 7,
                     maxLength: 2000,
-                    style: const TextStyle(fontSize: 22, height: 1.7),
+                    style: const TextStyle(fontSize: 20, height: 1.5),
                     decoration: const InputDecoration(
-                      hintText: 'Nhập hoặc dán câu tiếng Nhật…',
+                      hintText: 'Câu tiếng Nhật…',
+                      counterText: '',
                     ),
                     onChanged: (_) => setState(() {
                       error = null;
@@ -659,64 +551,123 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                     }),
                   ),
                   const SizedBox(height: 8),
+                  Text(
+                    isAiConnected
+                        ? 'Trên máy tối đa 2.000 · AI tối đa 1.000 ký tự'
+                        : 'Trên máy tối đa 2.000 ký tự',
+                    style: caption,
+                  ),
+                  if (charCount > 2000 ||
+                      (isAiConnected && charCount > analysisMaxCodepoints))
+                    Text(
+                      charCount > 2000
+                          ? 'Hãy rút ngắn câu còn tối đa 2.000 ký tự để kiểm tra trên máy.'
+                          : 'Câu vượt giới hạn AI. Bạn vẫn có thể kiểm tra trên máy.',
+                      style: caption?.copyWith(
+                        color: colors.tertiary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  Text(
+                    isAiConnected
+                        ? 'Ảnh được đọc trên máy. Chỉ văn bản bạn xác nhận mới được gửi khi chọn phân tích AI.'
+                        : config.connected
+                        ? 'Ảnh và câu được đối chiếu trên máy.'
+                        : 'Bản demo · Đọc ảnh và đối chiếu câu trên máy.',
+                    style: caption,
+                  ),
+                  if (isAiConnected) ...[
+                    const SizedBox(height: 10),
+                    _QuotaBanner(
+                      quota: quota,
+                      formatResetUtc: _formatResetUtc,
+                      onRetry: () => ref.invalidate(analysisQuotaProvider),
+                    ),
+                  ],
+                  if (ocrApplied && ocrWarning == null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Đã điền chữ từ OCR trên thiết bị. Hãy kiểm tra lại chữ Hán và trợ từ.',
+                      style: caption,
+                    ),
+                    if (lastOcrDraft != null) ...[
+                      const SizedBox(height: 8),
+                      _OcrDiagnosticsBar(
+                        draft: lastOcrDraft!,
+                        onSelectSentence: busy
+                            ? null
+                            : (sentence) => setState(() {
+                                text.text = sentence;
+                                text.selection = TextSelection.collapsed(
+                                  offset: text.text.length,
+                                );
+                                error = null;
+                                pendingProcessing = false;
+                                _requestSession.reset();
+                              }),
+                      ),
+                    ],
+                  ],
+                  if (voiceApplied && ocrWarning == null) ...[
+                    const SizedBox(height: 12),
+                    Text('Bản chép tiếng Nhật từ giọng nói', style: heading),
+                    if (lastSpeechDraft != null)
+                      Text(
+                        lastSpeechDraft!.text,
+                        style: const TextStyle(fontSize: 20, height: 1.5),
+                      ),
+                    Text(
+                      'Rà lại bản chép và sửa câu trong ô nhập trước khi xác nhận.',
+                      style: caption,
+                    ),
+                    if (lastSpeechDraft != null) ...[
+                      const SizedBox(height: 8),
+                      _SpeechDiagnosticsBar(
+                        draft: lastSpeechDraft!,
+                        onSelectAlternative: busy
+                            ? null
+                            : (alt) => setState(() {
+                                text.text = alt;
+                                text.selection = TextSelection.collapsed(
+                                  offset: text.text.length,
+                                );
+                                error = null;
+                                pendingProcessing = false;
+                                _requestSession.reset();
+                              }),
+                      ),
+                    ],
+                  ],
+                  const SizedBox(height: 12),
+                  Text('Chèn nhanh', style: caption),
+                  const SizedBox(height: 8),
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        'Chèn nhanh:',
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(color: colors.onSurfaceVariant),
-                      ),
                       for (final char in ['。', '、', 'は', 'が', 'へ'])
                         OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(44, 38),
+                            minimumSize: const Size(48, 48),
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
+                              horizontal: 8,
                               vertical: 6,
                             ),
-                            visualDensity: VisualDensity.compact,
                           ),
                           onPressed: busy ? null : () => insert(char),
                           child: Text(
                             char,
                             style: const TextStyle(
-                              fontSize: 16,
+                              fontSize: 20,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.touch_app_outlined,
-                          size: 18,
-                          color: colors.secondary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Kiểm tra Kanji, trợ từ và dấu câu trước khi xác nhận.',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
                     runSpacing: 4,
@@ -755,7 +706,8 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              if (inlineActions) ...[const SizedBox(height: 12), actions],
+              const SizedBox(height: 24),
               LearningSection(
                 children: [
                   Row(
@@ -763,11 +715,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                       Icon(Icons.auto_stories, size: 18, color: colors.primary),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          'Thử với câu trong kho',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
+                        child: Text('Thử với câu trong kho', style: heading),
                       ),
                     ],
                   ),
@@ -787,7 +735,9 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                       Container(
                         margin: const EdgeInsets.only(bottom: 8),
                         decoration: BoxDecoration(
-                          color: colors.surfaceContainerLow,
+                          color: text.text == sample
+                              ? tones.primaryFixed
+                              : colors.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: ListTile(
@@ -796,11 +746,22 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                           ),
                           title: Text(
                             sample,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
+                            style: const TextStyle(fontSize: 20, height: 1.5),
                           ),
+                          subtitle: text.text == sample
+                              ? Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    'Đã điền vào ô nhập',
+                                    style: caption,
+                                  ),
+                                )
+                              : null,
                           trailing: Icon(
-                            Icons.north_west,
-                            size: 18,
+                            text.text == sample
+                                ? Icons.check_circle_outline
+                                : Icons.north_west,
+                            size: 20,
                             color: colors.primary,
                           ),
                           onTap: busy
@@ -820,15 +781,6 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                       ),
                 ],
               ),
-              const SizedBox(height: 16),
-              LearningNotice(
-                title: 'Bạn quyết định dữ liệu được gửi',
-                icon: Icons.verified_user_outlined,
-                message: isAiConnected
-                    ? 'Ảnh OCR luôn ở trên máy. AI chỉ nhận chuỗi văn bản đã sửa khi bạn bấm “Phân tích ngữ pháp AI”, và câu chỉ lưu vào Sổ học khi bạn chọn lưu.'
-                    : 'Bản xem trước nhận diện ngữ pháp và ví dụ cục bộ ngay trên thiết bị. Không gửi văn bản hay ảnh ra ngoài; chưa lưu câu nếu bạn chưa chọn lưu.',
-              ),
-              const SizedBox(height: 16),
             ],
           ),
         ),
@@ -852,7 +804,12 @@ class _OcrDiagnosticsBar extends StatelessWidget {
     final tier = draft.confidenceTier;
     final confValue = draft.minConfidence ?? draft.averageConfidence;
     final lowLines = draft.lowConfidenceLines;
-
+    final warningBg = Theme.of(context).brightness == Brightness.light
+        ? colors.surface
+        : Color.alphaBlend(
+            colors.tertiaryContainer.withValues(alpha: .2),
+            colors.surface,
+          );
     final (Color badgeBg, Color badgeFg, IconData badgeIcon) = switch (tier) {
       OcrConfidenceTier.high => (
         colors.surface,
@@ -860,14 +817,14 @@ class _OcrDiagnosticsBar extends StatelessWidget {
         Icons.check_circle_outline,
       ),
       OcrConfidenceTier.medium => (
-        colors.tertiaryContainer,
-        colors.onTertiaryContainer,
+        warningBg,
+        colors.tertiary,
         Icons.warning_amber_rounded,
       ),
       OcrConfidenceTier.low => (
-        colors.errorContainer,
-        colors.onErrorContainer,
-        Icons.error_outline,
+        warningBg,
+        colors.tertiary,
+        Icons.find_in_page_outlined,
       ),
       OcrConfidenceTier.unknown => (
         colors.surfaceContainerHighest,
@@ -883,44 +840,32 @@ class _OcrDiagnosticsBar extends StatelessWidget {
           spacing: 6,
           runSpacing: 6,
           children: [
-            if (confValue != null)
-              Container(
-                key: const ValueKey('ocr-confidence-badge'),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: badgeBg,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(badgeIcon, size: 14, color: badgeFg),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Độ tin cậy OCR: ${ocrConfidenceLabel(tier)} (${(confValue * 100).round()}%)',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            Container(
+              key: const ValueKey('ocr-confidence-badge'),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(badgeIcon, size: 20, color: badgeFg),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      confValue == null
+                          ? 'Thiết bị không cung cấp độ tin cậy'
+                          : 'Độ tin cậy OCR: ${ocrConfidenceLabel(tier)} (${(confValue * 100).round()}%)',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
                         color: badgeFg,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ],
-                ),
-              ),
-            if (draft.latencyMs != null)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  '${draft.latencyMs} ms',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: colors.secondary,
-                    fontWeight: FontWeight.w600,
                   ),
-                ),
+                ],
               ),
+            ),
             if (draft.wasPostProcessed)
               Container(
                 key: const ValueKey('ocr-postprocessed-badge'),
@@ -931,7 +876,7 @@ class _OcrDiagnosticsBar extends StatelessWidget {
                 ),
                 child: Text(
                   'Đã làm sạch khoảng trắng/ngắt dòng',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: colors.primary,
                     fontWeight: FontWeight.w600,
                   ),
@@ -945,25 +890,42 @@ class _OcrDiagnosticsBar extends StatelessWidget {
             key: const ValueKey('ocr-low-confidence-warning'),
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: colors.errorContainer.withValues(alpha: 0.85),
+              color: warningBg,
               borderRadius: BorderRadius.circular(8),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Dòng có độ tin cậy thấp (nên kiểm tra lại nét chữ):',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: colors.onErrorContainer,
-                    fontWeight: FontWeight.w700,
-                  ),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 20,
+                      color: colors.tertiary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Kiểm tra lại các dòng OCR sau',
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: colors.tertiary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 for (final line in lowLines)
                   Text(
-                    '• 「${line.text}」 (${((line.confidence ?? 0) * 100).round()}%)',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onErrorContainer,
+                    line.confidence == null
+                        ? line.text
+                        : '${line.text} (${(line.confidence! * 100).round()}%)',
+                    style: TextStyle(
+                      fontSize: 20,
+                      height: 1.5,
+                      color: colors.tertiary,
                     ),
                   ),
               ],
@@ -973,23 +935,20 @@ class _OcrDiagnosticsBar extends StatelessWidget {
         if (draft.candidateSentences.length > 1) ...[
           const SizedBox(height: 8),
           Text(
-            'Tách câu tự động (chạm để chọn 1 câu):',
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700),
+            'Chọn một câu để sửa',
+            style: Theme.of(context).textTheme.labelMedium,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
               for (final sentence in draft.candidateSentences)
                 ActionChip(
-                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
                   label: Text(
                     sentence,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12),
+                    style: const TextStyle(fontSize: 20, height: 1.5),
                   ),
                   onPressed: onSelectSentence == null
                       ? null
@@ -1021,71 +980,49 @@ class _SpeechDiagnosticsBar extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            Container(
-              key: const ValueKey('speech-confidence-badge'),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.mic, size: 14, color: colors.primary),
-                  const SizedBox(width: 4),
-                  Text(
-                    conf != null
-                        ? 'Độ tin cậy giọng nói: ${ocrConfidenceLabel(tier)} (${(conf * 100).round()}%)'
-                        : 'Nhận diện giọng nói: Tiếng Nhật (ja-JP)',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (draft.latencyMs != null)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                ),
+        Container(
+          key: const ValueKey('speech-confidence-badge'),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.mic, size: 20, color: colors.primary),
+              const SizedBox(width: 8),
+              Flexible(
                 child: Text(
-                  '${draft.latencyMs} ms',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
+                  conf != null
+                      ? 'Độ tin cậy giọng nói: ${ocrConfidenceLabel(tier)} (${(conf * 100).round()}%)'
+                      : 'Thiết bị không cung cấp độ tin cậy',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
         if (draft.alternatives.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
-            'Gợi ý cách viết Kanji/Kana khác (chạm để chọn):',
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700),
+            'Chọn cách viết khác',
+            style: Theme.of(context).textTheme.labelMedium,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
               for (final alt in draft.alternatives)
                 ActionChip(
-                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
                   label: Text(
                     alt,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12),
+                    style: const TextStyle(fontSize: 20, height: 1.5),
                   ),
                   onPressed: onSelectAlternative == null
                       ? null
@@ -1120,6 +1057,7 @@ class _QuotaBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: quota.when(
+        skipLoadingOnRefresh: false,
         loading: () => Row(
           children: [
             SizedBox(
@@ -1131,47 +1069,56 @@ class _QuotaBanner extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              'Đang kiểm tra hạn mức phân tích AI hôm nay…',
-              style: Theme.of(context).textTheme.bodySmall,
+            Expanded(
+              child: Text(
+                'Đang kiểm tra hạn mức AI…',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
             ),
           ],
         ),
-        error: (_, _) => Row(
+        error: (_, _) => Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Icon(Icons.info_outline, size: 16, color: colors.secondary),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Chưa đọc được hạn mức AI lúc này.',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-              ),
+            Text(
+              'Chưa đọc được hạn mức AI lúc này.',
+              style: Theme.of(context).textTheme.labelMedium,
             ),
             TextButton(onPressed: onRetry, child: const Text('Thử lại')),
           ],
         ),
         data: (status) {
-          if (status == null) return const SizedBox.shrink();
+          if (status == null) {
+            return Text(
+              'Chưa có thông tin hạn mức AI.',
+              style: Theme.of(context).textTheme.labelMedium,
+            );
+          }
           final canAnalyze = status.hasEntitlement && status.remainingQuota > 0;
           final resetText = ' · Đặt lại: ${formatResetUtc(status.resetAtUtc)}';
+          final reserved = status.reservedToday > 0
+              ? ' · Đang xử lý: ${status.reservedToday}'
+              : '';
+          final remaining = canAnalyze
+              ? 'AI còn ${status.remainingQuota}/${status.dailyLimit} lượt'
+              : 'Đã hết lượt AI';
           final text = !status.hasEntitlement
-              ? 'Tài khoản chưa được cấp hạn mức AI hàng ngày.$resetText'
-              : 'Hạn mức AI hôm nay: còn ${status.remainingQuota}/${status.dailyLimit} lượt (đang xử lý: ${status.reservedToday})$resetText';
+              ? 'Tài khoản chưa được cấp hạn mức AI.'
+              : '$remaining$reserved$resetText';
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
                 canAnalyze ? Icons.bolt_outlined : Icons.block_outlined,
                 size: 16,
-                color: canAnalyze ? colors.primary : colors.error,
+                color: canAnalyze ? colors.primary : colors.tertiary,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   text,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: colors.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),

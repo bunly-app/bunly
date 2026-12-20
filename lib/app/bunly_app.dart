@@ -99,96 +99,34 @@ class _SessionLoadingScreenState extends State<_SessionLoadingScreen> {
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.spaceBetween,
-                          children: [
-                            _StatusPill(
-                              icon: Icons.verified_user_outlined,
-                              label: 'Bảo mật thiết bị',
-                              background: colors.surfaceContainerHigh,
-                              foreground: colors.onSurfaceVariant,
-                            ),
-                            _StatusPill(
-                              icon: Icons.lock_outline,
-                              label: 'Offline First',
-                              background: colors.surfaceContainer,
-                              foreground: colors.secondary,
-                            ),
-                          ],
+                        const BunlyLogoMark(size: 68, borderRadius: 18),
+                        const SizedBox(height: 24),
+                        Semantics(
+                          header: true,
+                          liveRegion: true,
+                          child: Text(
+                            'Đang mở Bunly…',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
                         ),
-                        const SizedBox(height: 28),
-                        const BunlyBrand(),
-                        const SizedBox(height: 28),
-                        const CircularProgressIndicator(),
                         const SizedBox(height: 16),
+                        const ExcludeSemantics(
+                          child: CircularProgressIndicator(),
+                        ),
+                        const SizedBox(height: 24),
                         Text(
                           'Đang khôi phục phiên học…',
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Xác thực khóa bảo mật lưu trữ cục bộ trên máy.',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodySmall
+                          style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(color: colors.onSurfaceVariant),
                         ),
-                        const SizedBox(height: 20),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.shield_outlined,
-                                size: 20,
-                                color: colors.primary,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Bảo toàn dữ liệu riêng tư',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelLarge
-                                          ?.copyWith(
-                                            color: colors.primary,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Dữ liệu bài học và ghi chú chỉ hiển thị đúng theo tài khoản trên thiết bị.',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          'Phiên bản 0.1.0 · Bunly · Học ngữ pháp từ ngữ cảnh thực tế',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
+                        const SizedBox(height: 8),
+                        _StatusPill(
+                          icon: Icons.verified_user_outlined,
+                          label: 'Bảo mật thiết bị',
+                          background: colors.surfaceContainer,
+                          foreground: colors.onSurfaceVariant,
                         ),
                       ],
                     ),
@@ -215,194 +153,73 @@ class _SlowRestoreCard extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      _StatusPill(
-        icon: Icons.circle,
-        label: 'bunly · 文法',
-        background: colors.surfaceContainerHigh,
-        foreground: colors.primary,
+      const BunlyLogoMark(size: 56, borderRadius: 16),
+      const SizedBox(height: 24),
+      Semantics(
+        header: true,
+        liveRegion: true,
+        child: Text(
+          'Kiểm tra phiên làm việc mất nhiều thời gian hơn dự kiến',
+          textAlign: TextAlign.center,
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        'Bunly vẫn đang chờ phản hồi. Bạn có thể chờ thêm hoặc thử lại.',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: colors.onSurfaceVariant),
       ),
       const SizedBox(height: 16),
-      Container(
+      SizedBox(
         width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: tones.subtleBorder.withValues(alpha: 0.45)),
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: colors.secondaryContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.cloud_off_outlined,
-                color: colors.onSecondaryContainer,
-                size: 28,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Kiểm tra phiên làm việc mất nhiều thời gian hơn dự kiến',
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Bunly chưa nhận được phản hồi xác thực. Dữ liệu học tập và ghi chú offline trên thiết bị vẫn được giữ an toàn.',
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.sd_storage_outlined,
-                        size: 16,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'Bộ nhớ cục bộ an toàn',
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.secondaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'Đang giữ trên máy',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colors.onSecondaryContainer,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Thử kết nối lại'),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Bạn có thể chờ kết nối lại mà không mất dữ liệu đang lưu trên máy.',
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-            ),
-          ],
+        child: FilledButton.icon(
+          onPressed: onRetry,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Thử kết nối lại'),
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 24),
       Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
+          color: colors.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: tones.subtleBorder.withValues(alpha: 0.3)),
+          border: Border.all(color: tones.subtleBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              'NGUYÊN TẮC BẢO VỆ PHIÊN',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
-                Icon(
-                  Icons.verified_user_outlined,
-                  size: 16,
-                  color: colors.primary,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
+                Icon(Icons.shield_outlined, color: colors.primary, size: 20),
+                const SizedBox(width: 8),
+                const Expanded(
                   child: Text(
-                    'NGUYÊN TẮC BẢO VỆ PHIÊN',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    'Bộ nhớ cục bộ an toàn',
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              '• Lỗi kết nối không tự ý xóa phiên hoặc xóa ghi chú đang lưu trên máy.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '• Giữ tách biệt dữ liệu giữa các tài khoản cục bộ.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+              'Thử lại không xóa ghi chú trên máy. Mỗi tài khoản có dữ liệu học tập riêng.',
+              style: TextStyle(color: colors.onSurfaceVariant),
             ),
           ],
         ),
-      ),
-      const SizedBox(height: 12),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(
-              color: colors.primary,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              'Đang giữ phiên chờ phản hồi • Không mất dữ liệu',
-              style: Theme.of(
-                context,
-              ).textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
-            ),
-          ),
-        ],
       ),
     ],
   );
@@ -426,36 +243,33 @@ class _SessionErrorScreen extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const BunlyBrand(),
+                  const BunlyLogoMark(size: 56, borderRadius: 16),
                   const SizedBox(height: 24),
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: colors.surfaceContainerLowest,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: tones.subtleBorder.withValues(alpha: 0.45),
-                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: tones.subtleBorder),
                     ),
                     child: Column(
                       children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: colors.errorContainer,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.error_outline,
-                            color: colors.onErrorContainer,
-                          ),
+                        Icon(
+                          Icons.error_outline,
+                          color: colors.error,
+                          size: 32,
                         ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          'Chưa đọc được phiên đăng nhập. Bạn có thể thử lại.',
-                          textAlign: TextAlign.center,
+                        const SizedBox(height: 12),
+                        Semantics(
+                          header: true,
+                          liveRegion: true,
+                          child: Text(
+                            'Chưa đọc được phiên đăng nhập',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
                         ),
                         const SizedBox(height: 16),
                         SizedBox(
@@ -463,7 +277,7 @@ class _SessionErrorScreen extends StatelessWidget {
                           child: FilledButton.icon(
                             onPressed: onRetry,
                             icon: const Icon(Icons.refresh),
-                            label: const Text('Thử khôi phục phiên'),
+                            label: const Text('Thử lại'),
                           ),
                         ),
                       ],

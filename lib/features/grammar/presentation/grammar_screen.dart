@@ -80,6 +80,11 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
     final catalog = ref.watch(catalogProvider);
     final colors = Theme.of(context).colorScheme;
     final tones = BunlyTones.of(context);
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
+    final size = MediaQuery.sizeOf(context);
+    final wideLayout = size.shortestSide >= 600;
+    final shortLandscape = size.height < 480 && size.width >= 640 && !largeText;
+    final compactSearch = shortLandscape || largeText || size.width < 400;
     const categoryNames = {
       'experience': 'Trải nghiệm',
       'desire': 'Mong muốn',
@@ -115,6 +120,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
         manualRefreshing || (catalog.isLoading && catalog.hasValue);
 
     Widget levelFilter() => SingleChildScrollView(
+      key: const PageStorageKey('grammar-level-scroll'),
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
@@ -138,81 +144,91 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                     ),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Tooltip(
-              message: 'Cấp độ N3 sắp ra mắt',
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
+          Tooltip(
+            message: 'Cấp độ N3 sắp ra mắt',
+            child: Row(
+              children: [
+                Icon(
+                  Icons.lock_outline,
+                  size: 14,
+                  color: colors.onSurfaceVariant,
                 ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainer.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(24),
+                const SizedBox(width: 4),
+                Text(
+                  compactSearch ? 'N3' : 'N3 · Sắp ra mắt',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'N3',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant.withValues(alpha: 0.65),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'Sắp ra mắt',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontSize: 10,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              ],
             ),
           ),
         ],
       ),
     );
 
-    Widget categoryFilter() => SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
+    Widget categoryFilter() {
+      final chips = Wrap(
+        spacing: 8,
+        runSpacing: 4,
         children: [
-          Icon(Icons.sell_outlined, size: 16, color: colors.secondary),
-          const SizedBox(width: 6),
           for (final category in <String?>[null, ...categories])
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: FilterChip(
-                label: Text(
-                  category == null
-                      ? 'Mọi nhóm'
-                      : categoryNames[category] ?? category,
-                ),
-                selected: filter.category == category,
-                onSelected: (_) =>
-                    ref.read(grammarFilterProvider.notifier).state = (
-                      query: filter.query,
-                      level: filter.level,
-                      category: category,
-                    ),
+            FilterChip(
+              label: Text(
+                category == null
+                    ? 'Mọi nhóm'
+                    : categoryNames[category] ?? category,
               ),
+              selected: filter.category == category,
+              onSelected: (_) =>
+                  ref.read(grammarFilterProvider.notifier).state = (
+                    query: filter.query,
+                    level: filter.level,
+                    category: category,
+                  ),
             ),
         ],
-      ),
+      );
+      // Keep the expansion flag separate from the scroll offsets on rotation.
+      return ExpansionTile(
+        key: const PageStorageKey('grammar-topic-expansion'),
+        initiallyExpanded: wideLayout,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        collapsedBackgroundColor: colors.surfaceContainerLowest,
+        backgroundColor: colors.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        collapsedShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        leading: Icon(Icons.sell_outlined, color: colors.primary),
+        title: const Text('Nhóm chủ đề'),
+        subtitle: filter.category != null
+            ? Text(categoryNames[filter.category] ?? filter.category!)
+            : wideLayout
+            ? const Text('Cuộn ngang để xem thêm')
+            : null,
+        expandedAlignment: Alignment.centerLeft,
+        children: [
+          if (wideLayout)
+            SingleChildScrollView(
+              key: const PageStorageKey('grammar-topic-scroll'),
+              scrollDirection: Axis.horizontal,
+              child: chips,
+            )
+          else
+            chips,
+        ],
+      );
+    }
+
+    final savedFilter = FilterChip(
+      avatar: savedOnly
+          ? null
+          : Icon(Icons.bookmark_border, size: 16, color: colors.secondary),
+      label: const Text('Chỉ mẫu đã lưu'),
+      selected: savedOnly,
+      onSelected: (value) => setState(() => savedOnly = value),
     );
 
     return RefreshIndicator(
@@ -223,7 +239,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -236,8 +252,12 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                           key: const ValueKey('grammar-search'),
                           controller: query,
                           decoration: InputDecoration(
-                            labelText: 'Tìm mẫu hoặc ý nghĩa',
-                            prefixIcon: const Icon(Icons.search),
+                            labelText: largeText
+                                ? 'Tìm mẫu'
+                                : 'Tìm mẫu hoặc nghĩa',
+                            prefixIcon: compactSearch
+                                ? null
+                                : const Icon(Icons.search),
                             suffixIcon: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -283,10 +303,8 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                         height: 52,
                         decoration: BoxDecoration(
                           color: colors.surfaceContainerLowest,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: tones.subtleBorder.withValues(alpha: 0.45),
-                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: colors.outline),
                         ),
                         child: IconButton(
                           tooltip: 'Quét / nhập câu tiếng Nhật',
@@ -299,26 +317,32 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                           ),
                         ),
                       ),
+                      if (shortLandscape) ...[
+                        const SizedBox(width: 12),
+                        SizedBox(width: 282, child: levelFilter()),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  levelFilter(),
                   const SizedBox(height: 8),
-                  categoryFilter(),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilterChip(
-                      avatar: Icon(
-                        savedOnly ? Icons.bookmark : Icons.bookmark_border,
-                        size: 16,
-                        color: savedOnly ? colors.primary : colors.secondary,
-                      ),
-                      label: const Text('Chỉ mẫu đã lưu'),
-                      selected: savedOnly,
-                      onSelected: (value) => setState(() => savedOnly = value),
+                  if (shortLandscape)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: categoryFilter()),
+                        const SizedBox(width: 12),
+                        savedFilter,
+                      ],
+                    )
+                  else ...[
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 4,
+                      children: [levelFilter(), savedFilter],
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                    categoryFilter(),
+                  ],
                   if (catalog.hasValue &&
                       !catalog.hasError &&
                       (refreshing ||
@@ -334,7 +358,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
-                            vertical: 10,
+                            vertical: 16,
                           ),
                           child: Row(
                             children: [
@@ -359,7 +383,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                                   refreshing
                                       ? 'Đang kiểm tra cập nhật…'
                                       : 'Đang đọc nội dung đã tải trên thiết bị; chưa cập nhật từ máy chủ.',
-                                  style: Theme.of(context).textTheme.bodySmall
+                                  style: Theme.of(context).textTheme.labelMedium
                                       ?.copyWith(
                                         color: colors.onSurfaceVariant,
                                       ),
@@ -385,7 +409,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
           if (results.hasError)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
                 child: LearningSection(
                   children: [
                     Row(
@@ -410,7 +434,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
             )
           else if (results.isLoading && !results.hasValue)
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
               sliver: SliverToBoxAdapter(
                 child: _GrammarListSkeleton(colors: colors, tones: tones),
               ),
@@ -419,10 +443,17 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
             Builder(
               builder: (context) {
                 final allPoints = results.requireValue;
+                if (savedOnly && summary.isLoading && !summary.hasValue) {
+                  return const SliverToBoxAdapter(
+                    child: LinearProgressIndicator(
+                      semanticsLabel: 'Đang đọc mẫu đã lưu',
+                    ),
+                  );
+                }
                 if (savedOnly && (!summary.hasValue || summary.hasError)) {
                   return SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
                       child: LearningSection(
                         children: [
                           const Text('Chưa đọc được danh sách đã lưu.'),
@@ -446,17 +477,46 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                           .toList()
                     : allPoints;
                 if (visiblePoints.isEmpty) {
-                  return const SliverToBoxAdapter(
+                  final noBookmarks =
+                      savedOnly && summary.requireValue.saved.isEmpty;
+                  return SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(18, 0, 18, 32),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
                       child: LearningSection(
-                        children: [Text('Không tìm thấy mẫu phù hợp.')],
+                        children: [
+                          Icon(
+                            noBookmarks
+                                ? Icons.bookmark_border
+                                : Icons.search_off,
+                            color: colors.primary,
+                            size: 32,
+                          ),
+                          const SizedBox(height: 12),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              noBookmarks
+                                  ? 'Bạn chưa lưu mẫu nào.'
+                                  : 'Không tìm thấy mẫu phù hợp.',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            noBookmarks
+                                ? 'Bỏ chọn “Chỉ mẫu đã lưu”, mở một mẫu rồi nhấn “Lưu mẫu”.'
+                                : 'Thử từ khóa khác, chọn “Tất cả” hoặc mở “Nhóm chủ đề” để đổi nhóm.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: colors.onSurfaceVariant),
+                          ),
+                        ],
                       ),
                     ),
                   );
                 }
                 return SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
                   sliver: SliverList.builder(
                     itemCount: visiblePoints.length + 1,
                     itemBuilder: (context, index) {
@@ -522,7 +582,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                                         .textTheme
                                         .titleMedium
                                         ?.copyWith(
-                                          fontSize: 19,
+                                          fontSize: 24,
                                           fontWeight: FontWeight.w700,
                                         ),
                                   ),
@@ -622,11 +682,13 @@ class _GrammarListSkeleton extends StatelessWidget {
           children: [
             Icon(Icons.cloud_sync_outlined, size: 16, color: colors.secondary),
             const SizedBox(width: 8),
-            Text(
-              'Đang tải cấu trúc từ kho dữ liệu…',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.secondary),
+            Flexible(
+              child: Text(
+                'Đang tải cấu trúc từ kho dữ liệu…',
+                style: Theme.of(
+                  context,
+                ).textTheme.labelMedium?.copyWith(color: colors.secondary),
+              ),
             ),
           ],
         ),

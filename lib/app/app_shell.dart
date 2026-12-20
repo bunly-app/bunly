@@ -56,6 +56,15 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget build(BuildContext context) {
     final connected = ref.watch(configProvider).connected;
     final colors = Theme.of(context).colorScheme;
+    const columnWidth = 640.0;
+    final safeWidth =
+        MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    final gutter = safeWidth > columnWidth
+        ? (safeWidth - columnWidth) / 2
+        : 0.0;
+    final scaler = MediaQuery.textScalerOf(context);
+    final stackedBrand = safeWidth < scaler.scale(120) + 136;
 
     return PopScope(
       canPop: selected == 0,
@@ -64,57 +73,50 @@ class _AppShellState extends ConsumerState<AppShell> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Row(
-            children: [
-              const BunlyLogoMark(size: 34, borderRadius: 10),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Flexible(
-                      child: Text(
+          toolbarHeight: stackedBrand ? scaler.scale(48) + 8 : kToolbarHeight,
+          actionsPadding: EdgeInsets.only(right: gutter + 8),
+          title: Padding(
+            padding: EdgeInsets.only(left: gutter),
+            child: Row(
+              children: [
+                const ExcludeSemantics(child: BunlyLogoMark()),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
                         'Bunly',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 22,
                           color: colors.primary,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'ぶんぽう',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: colors.secondary,
+                      Text(
+                        'ぶんぽう',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: colors.secondary,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           actions: [
             IconButton(
               tooltip: 'Hồ sơ học tập',
-              icon: Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerHigh,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.person_outline,
-                  size: 20,
-                  color: colors.primary,
-                ),
+              style: IconButton.styleFrom(
+                minimumSize: const Size.square(48),
+                backgroundColor: colors.surfaceContainerLowest,
+                foregroundColor: colors.primary,
               ),
+              icon: const Icon(Icons.person_outline),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
               ),
@@ -126,7 +128,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           bottom: false,
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
+              constraints: const BoxConstraints(maxWidth: columnWidth),
               child: Column(
                 children: [
                   if (connected) const SyncBanner(),
@@ -152,28 +154,45 @@ class _AppShellState extends ConsumerState<AppShell> {
             ),
           ),
         ),
-        bottomNavigationBar: NavigationBar(
-          key: const ValueKey('app-navigation'),
-          selectedIndex: selected,
-          onDestinationSelected: select,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.today_outlined),
-              selectedIcon: Icon(Icons.today),
-              label: 'Hôm nay',
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            border: Border(top: BorderSide(color: colors.outlineVariant)),
+          ),
+          child: Align(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: columnWidth),
+              child: NavigationBar(
+                backgroundColor: Colors.transparent,
+                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                key: const ValueKey('app-navigation'),
+                selectedIndex: selected,
+                onDestinationSelected: select,
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.today_outlined),
+                    selectedIcon: Icon(Icons.today),
+                    label: 'Hôm nay',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.search),
+                    label: 'Tra cứu',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.auto_stories_outlined),
+                    selectedIcon: Icon(Icons.auto_stories),
+                    label: 'Sổ học',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.insights_outlined),
+                    selectedIcon: Icon(Icons.insights),
+                    label: 'Tiến độ',
+                  ),
+                ],
+              ),
             ),
-            NavigationDestination(icon: Icon(Icons.search), label: 'Tra cứu'),
-            NavigationDestination(
-              icon: Icon(Icons.auto_stories_outlined),
-              selectedIcon: Icon(Icons.auto_stories),
-              label: 'Sổ học',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.insights_outlined),
-              selectedIcon: Icon(Icons.insights),
-              label: 'Tiến độ',
-            ),
-          ],
+          ),
         ),
       ),
     );

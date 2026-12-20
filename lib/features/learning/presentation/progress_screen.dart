@@ -66,143 +66,78 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
         final hasAccuracyData = analytics.overall.independentAnswered > 0;
         final weekPercent = analytics.last7Days.accuracyPercent;
         final allPercent = analytics.overall.accuracyPercent;
-
+        final type = Theme.of(context).textTheme;
+        final heading = type.titleMedium?.copyWith(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        );
+        final caption = type.labelMedium?.copyWith(
+          color: colors.onSurfaceVariant,
+        );
+        final hasAttempts = attemptsAsync.hasValue && !attemptsAsync.hasError;
+        final hasErrors = hasAttempts && analytics.unresolvedErrorCount > 0;
         return LearningPage(
           storageKey: 'progress',
           controller: widget.scrollController,
           children: [
-            PageHeading(
-              'Tiến độ học tập',
-              'Trạng thái bạn tự đánh giá, tách biệt với kết quả bài luyện.',
-              trailing: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainer,
-                  shape: BoxShape.circle,
+            Semantics(
+              header: true,
+              child: Text(
+                'Tiến độ học tập',
+                style: type.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
-                child: Icon(Icons.insights, color: colors.primary),
               ),
             ),
+            const SizedBox(height: 16),
             profile.when(
               data: (p) => Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
                 decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(14),
+                  color: tones.primaryFixed,
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final compact =
-                        constraints.maxWidth < 320 ||
-                        MediaQuery.textScalerOf(context).scale(1) > 1.35;
-                    final badge = Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        p.level,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? colors.onPrimaryContainer
-                              : colors.onPrimary,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    );
-                    final info = Column(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Lộ trình ${p.level}',
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          'Mục tiêu ${p.level}',
+                          style: heading?.copyWith(color: tones.onPrimaryFixed),
                         ),
                         Text(
-                          'Mục tiêu: ${p.dailyMinutes} phút/ngày',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
+                          '${p.dailyMinutes} phút mỗi ngày',
+                          style: type.labelMedium?.copyWith(
+                            color: tones.onPrimaryFixed,
+                          ),
                         ),
                       ],
-                    );
-                    final action = TextButton(
+                    ),
+                    TextButton(
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => const ProfileScreen(),
                         ),
                       ),
                       child: const Text('Đổi lộ trình'),
-                    );
-                    if (compact) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              badge,
-                              const SizedBox(width: 12),
-                              Expanded(child: info),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: action,
-                          ),
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        badge,
-                        const SizedBox(width: 12),
-                        Expanded(child: info),
-                        action,
-                      ],
-                    );
-                  },
-                ),
-              ),
-              loading: () => const SizedBox.shrink(),
-              error: (_, _) => const SizedBox.shrink(),
-            ),
-            LearningSection(
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Mức ghi nhớ ${profile.valueOrNull?.level ?? 'N5'}',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainer,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        'Tự đánh giá',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.secondary,
-                        ),
-                      ),
                     ),
                   ],
                 ),
+              ),
+              loading: () => const LinearProgressIndicator(
+                semanticsLabel: 'Đang đọc mục tiêu',
+              ),
+              error: (_, _) => const Text('Chưa đọc được mục tiêu học tập.'),
+            ),
+            const SizedBox(height: 24),
+            LearningSection(
+              children: [
+                Text('Mức ghi nhớ toàn bộ kho', style: heading),
                 const SizedBox(height: 10),
                 Text(
                   'Đã bắt đầu ${data.started}/${data.points.length} mẫu trong kho hiện có.',
@@ -214,7 +149,8 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                     learning: learningCount,
                     review: reviewCount,
                     fresh: freshCount,
-                    semanticsLabel: 'Số mẫu đã bắt đầu trong kho hiện có',
+                    semanticsLabel:
+                        'Tự đánh giá toàn kho. Đã nắm $masteredCount, đang học $learningCount, cần ôn $reviewCount, mới $freshCount',
                   ),
                 const SizedBox(height: 16),
                 LayoutBuilder(
@@ -255,10 +191,8 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '“Đã nắm” là lựa chọn của bạn, chưa phải điểm kiểm tra hay độ chính xác.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+                  'Đây là mức bạn tự đánh giá. Chọn một trạng thái để xem các mẫu tương ứng.',
+                  style: caption,
                 ),
               ],
             ),
@@ -267,7 +201,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
               LearningSection(
                 children: [
                   Text(
-                    'Các mẫu: ${selected!.label}',
+                    'Các mẫu · ${selected!.label}',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -289,131 +223,74 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             ],
             LearningSection(
               children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
+                Text('Thực chiến 7 ngày qua', style: heading),
+                const SizedBox(height: 12),
+                if (attemptsAsync.hasError)
+                  const Text('Chưa đọc được kết quả bài luyện.')
+                else if (!hasAttempts ||
+                    (attemptsAsync.isLoading && attempts.isEmpty))
+                  const LinearProgressIndicator(
+                    semanticsLabel: 'Đang đọc kết quả bài luyện',
+                  )
+                else ...[
+                  if (attemptsAsync.isLoading)
+                    const Text('Đang cập nhật kết quả…'),
+                  if (!hasAccuracyData)
                     Text(
-                      'Thực chiến 7 ngày qua',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      attempts.isEmpty
+                          ? 'Chưa có dữ liệu để tính tỷ lệ trả lời đúng. Hãy trả lời một câu trong kho luyện tập.'
+                          : 'Chưa có dữ liệu để tính tỷ lệ trả lời đúng. Lượt bỏ qua và làm lại được tính riêng.',
+                    )
+                  else ...[
+                    _PracticeMetricRow(
+                      icon: Icons.calendar_today_outlined,
+                      title: 'Trắc nghiệm và điền từ',
+                      subtitle: weekPercent == null
+                          ? 'Chưa có câu trả lời lần đầu trong 7 ngày qua.'
+                          : 'Đúng ${analytics.last7Days.independentCorrect}/${analytics.last7Days.independentAnswered} câu lần đầu trong 7 ngày qua.',
+                      statusText: weekPercent == null
+                          ? 'Chưa làm'
+                          : '$weekPercent%',
+                      colors: colors,
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainer,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        'Kiểm tra thực tế',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.secondary,
-                        ),
-                      ),
+                    const SizedBox(height: 8),
+                    _PracticeMetricRow(
+                      icon: Icons.insights_outlined,
+                      title: 'Toàn bộ thời gian',
+                      subtitle:
+                          'Đúng ${analytics.overall.independentCorrect}/${analytics.overall.independentAnswered} câu lần đầu · Bỏ qua ${analytics.overall.skippedCount} · Làm lại ${analytics.overall.retryCount}',
+                      statusText: 'Tổng thể · $allPercent%',
+                      colors: colors,
                     ),
                   ],
-                ),
-                const SizedBox(height: 8),
-                if (!hasAccuracyData)
-                  Text(
-                    'Chưa có dữ liệu để tính tỷ lệ trả lời đúng. Hãy hoàn thành câu hỏi trong bài luyện tập chuẩn để xem kết quả lần đầu và lịch SRS.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  )
-                else
-                  Text(
-                    '7 ngày qua: ${analytics.last7Days.independentCorrect}/${analytics.last7Days.independentAnswered} câu lần đầu đúng · Tổng thể: ${analytics.overall.independentCorrect}/${analytics.overall.independentAnswered} câu đạt ($allPercent%).',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                ],
                 const SizedBox(height: 12),
-                _PracticeMetricRow(
-                  icon: Icons.check_circle_outline,
-                  title: 'Quiz MCQ & Điền khuyết',
-                  subtitle: hasAccuracyData
-                      ? 'Lần đầu đúng: ${analytics.overall.independentCorrect}/${analytics.overall.independentAnswered} · Bỏ qua: ${analytics.overall.skippedCount} · Thử lại: ${analytics.overall.retryCount}'
-                      : 'Chưa có lượt trả lời độc lập nào được lưu.',
-                  statusText: hasAccuracyData
-                      ? '${weekPercent ?? allPercent}%'
-                      : 'Chưa làm',
-                  colors: colors,
-                ),
-                const SizedBox(height: 8),
-                _PracticeMetricRow(
-                  icon: Icons.edit_note_outlined,
-                  title: 'Viết câu & Dịch thuật',
-                  subtitle: 'Nhật ký góp ý AI chưa kết nối.',
-                  statusText: 'Chưa nối',
-                  colors: colors,
-                ),
-                const SizedBox(height: 8),
-                _PracticeMetricRow(
-                  icon: Icons.mic_none_outlined,
-                  title: 'Voice phản xạ ngữ cảnh',
-                  subtitle: 'Thu âm / ASR chưa kết nối.',
-                  statusText: 'Chưa nối',
-                  colors: colors,
+                Text(
+                  'Bài dịch và bài nói chưa hỗ trợ lưu lịch sử.',
+                  style: caption,
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
             LearningSection(
               children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          size: 20,
-                          color: colors.error,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            'Trọng điểm sai sót',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.errorContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        'Cần ưu tiên',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.onErrorContainer,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                Text('Sổ lỗi', style: heading),
                 const SizedBox(height: 8),
-                if (analytics.weakGrammars.isNotEmpty) ...[
-                  for (final stat in analytics.weakGrammars.take(3))
+                if (reviewAsync.hasError)
+                  Text('Chưa đọc được lịch ôn.', style: caption)
+                else if (reviewAsync.isLoading)
+                  Text('Đang đọc lịch ôn…', style: caption),
+                if (attemptsAsync.hasError)
+                  const Text('Chưa đọc được các lượt làm bài.')
+                else if (!hasAttempts)
+                  const LinearProgressIndicator(
+                    semanticsLabel: 'Đang đọc sổ lỗi',
+                  )
+                else if (hasErrors) ...[
+                  for (final stat
+                      in analytics.weakGrammars
+                          .where((s) => s.unresolvedWrongCount > 0)
+                          .take(3))
                     Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.all(10),
@@ -421,58 +298,53 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                         color: colors.surfaceContainerLow,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  pointById[stat.grammarId]?.pattern ??
-                                      stat.grammarId,
-                                  style: Theme.of(context).textTheme.labelLarge
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                                Text(
-                                  'Sai lần đầu ${stat.wrongIndependentCount}/${stat.totalIndependentCount} lượt${stat.reviewState != null ? ' · ${formatSrsStageLabel(stat.reviewState!.stage)}' : ''}',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                ),
-                              ],
+                          Text(
+                            pointById[stat.grammarId]?.pattern ??
+                                stat.grammarId,
+                            style: type.titleMedium?.copyWith(
+                              fontSize: 20,
+                              height: 1.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          if (stat.unresolvedWrongCount > 0)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.errorContainer,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                '${stat.unresolvedWrongCount} câu sai',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: colors.onErrorContainer,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                          Text(
+                            'Sai lần đầu ${stat.wrongIndependentCount}/${stat.totalIndependentCount} lượt${!reviewAsync.hasError && stat.reviewState != null ? ' · ${formatSrsStageLabel(stat.reviewState!.stage)}' : ''}',
+                            style: caption,
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.errorContainer,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${stat.unresolvedWrongCount} câu cần ôn',
+                              style: type.labelMedium?.copyWith(
+                                color: colors.onErrorContainer,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
+                          ),
                         ],
                       ),
                     ),
-                ] else
+                ] else if (!attemptsAsync.isLoading &&
+                    !reviewAsync.hasError &&
+                    !reviewAsync.isLoading)
                   Text(
-                    reviewCount > 0
-                        ? 'Bạn tự đánh dấu $reviewCount mẫu ở trạng thái Cần ôn. Sổ lỗi bài làm hiện chưa có lỗi sai.'
-                        : 'Chưa ghi nhận lỗi sai từ bài làm trên máy.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                    attempts.isEmpty
+                        ? 'Chưa có bài làm đã lưu.'
+                        : !hasAccuracyData
+                        ? 'Chưa có câu trả lời lần đầu.'
+                        : 'Chưa có lỗi cần ôn.',
+                    style: TextStyle(color: colors.onSurfaceVariant),
                   ),
                 const SizedBox(height: 12),
                 FilledButton.tonalIcon(
@@ -483,12 +355,16 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                     ),
                   ),
                   style: FilledButton.styleFrom(
-                    backgroundColor: colors.errorContainer,
-                    foregroundColor: colors.onErrorContainer,
+                    backgroundColor: hasErrors
+                        ? colors.errorContainer
+                        : colors.surfaceContainerHigh,
+                    foregroundColor: hasErrors
+                        ? colors.onErrorContainer
+                        : colors.onSurface,
                   ),
                   icon: const Icon(Icons.rule_outlined),
                   label: Text(
-                    analytics.unresolvedErrorCount > 0
+                    hasErrors
                         ? 'Mở sổ lỗi cần ôn (${analytics.unresolvedErrorCount})'
                         : 'Mở sổ lỗi cần ôn',
                   ),
@@ -529,22 +405,18 @@ class _StatusTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final tones = BunlyTones.of(context);
-    final color = learningStatusColor(context, status);
-    final dotColor = switch (status) {
-      LearningStatus.mastered => colors.primaryContainer,
-      LearningStatus.learning => tones.primaryFixedDim,
-      LearningStatus.review => colors.error,
-      LearningStatus.fresh => colors.outlineVariant,
+    final color = switch (status) {
+      LearningStatus.learning => tones.statusLearningFg,
+      LearningStatus.review => colors.tertiary,
+      _ => learningStatusColor(context, status),
     };
 
     return Material(
-      color: selected
-          ? color.withValues(alpha: 0.16)
-          : colors.surfaceContainerLow,
+      color: selected ? tones.primaryFixed : colors.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
-          color: selected ? color : Colors.transparent,
+          color: selected ? colors.primary : colors.outlineVariant,
           width: 1.5,
         ),
       ),
@@ -561,27 +433,24 @@ class _StatusTile extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: dotColor,
-                        shape: BoxShape.circle,
-                      ),
+                    Icon(
+                      selected ? Icons.check_circle : Icons.radio_button_off,
+                      size: 18,
+                      color: selected ? tones.onPrimaryFixed : color,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         status.label,
                         style: TextStyle(
-                          color: color,
+                          color: selected ? tones.onPrimaryFixed : color,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Text(
                   '$count mẫu',
                   style: Theme.of(
@@ -721,7 +590,7 @@ class _PracticeMetricRow extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -736,7 +605,7 @@ class _PracticeMetricRow extends StatelessWidget {
                     ),
                     child: Text(
                       statusText,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
                         color: colors.secondary,
                         fontWeight: FontWeight.w600,
                       ),
@@ -747,9 +616,9 @@ class _PracticeMetricRow extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
           ),

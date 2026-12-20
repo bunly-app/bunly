@@ -21,7 +21,7 @@ class LearningPage extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     controller: controller,
     key: PageStorageKey(storageKey),
-    padding: const EdgeInsets.fromLTRB(18, 14, 18, 32),
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
     children: children,
   );
 }
@@ -30,7 +30,7 @@ class LearningSection extends StatelessWidget {
   const LearningSection({
     super.key,
     required this.children,
-    this.padding = const EdgeInsets.all(18),
+    this.padding = const EdgeInsets.all(16),
     this.color,
     this.borderColor,
     this.borderWidth = 1,
@@ -46,7 +46,7 @@ class LearningSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final tones = BunlyTones.of(context);
-    final sideColor = borderColor ?? tones.subtleBorder.withValues(alpha: 0.35);
+    final sideColor = borderColor ?? tones.subtleBorder;
     return Card(
       color: color ?? colors.surfaceContainerLowest,
       shape: RoundedRectangleBorder(
@@ -88,7 +88,7 @@ class LearningListPage extends StatelessWidget {
     key: PageStorageKey(storageKey),
     slivers: [
       SliverPadding(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
         sliver: SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -97,7 +97,7 @@ class LearningListPage extends StatelessWidget {
         ),
       ),
       SliverPadding(
-        padding: EdgeInsets.fromLTRB(18, 0, 18, footer == null ? 32 : 12),
+        padding: EdgeInsets.fromLTRB(16, 0, 16, footer == null ? 32 : 12),
         sliver: SliverList.builder(
           itemCount: itemCount,
           itemBuilder: itemBuilder,
@@ -105,7 +105,7 @@ class LearningListPage extends StatelessWidget {
       ),
       if (footer != null)
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
           sliver: SliverToBoxAdapter(child: footer),
         ),
     ],
@@ -121,7 +121,7 @@ class PageHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
+    padding: const EdgeInsets.only(bottom: 24),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -129,17 +129,18 @@ class PageHeading extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
             ),
             if (trailing != null) ...[const SizedBox(width: 12), trailing!],
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Text(
           description,
           style: TextStyle(
@@ -168,12 +169,14 @@ class SkeletonBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tones = BunlyTones.of(context);
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: highlighted ? tones.skeletonHighlight : tones.skeletonBase,
-        borderRadius: BorderRadius.circular(borderRadius),
+    return ExcludeSemantics(
+      child: Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: highlighted ? tones.skeletonHighlight : tones.skeletonBase,
+          borderRadius: BorderRadius.circular(borderRadius),
+        ),
       ),
     );
   }
@@ -203,11 +206,16 @@ class StackedProgressBar extends StatelessWidget {
     final tones = BunlyTones.of(context);
     final total = mastered + learning + review + fresh;
     if (total <= 0) {
-      return Container(
-        height: height,
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(height),
+      return Semantics(
+        container: true,
+        label: semanticsLabel ?? 'Tiến độ',
+        value: 'Chưa có dữ liệu',
+        child: Container(
+          height: height,
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(height),
+          ),
         ),
       );
     }
@@ -219,7 +227,11 @@ class StackedProgressBar extends StatelessWidget {
     ].where((entry) => entry.$1 > 0).toList();
 
     return Semantics(
-      label: semanticsLabel,
+      container: true,
+      // Practice supplies its own description for correct, wrong and skipped.
+      label:
+          semanticsLabel ??
+          'Đã nắm $mastered, đang học $learning, cần ôn $review, mới $fresh',
       child: ClipRRect(
         borderRadius: BorderRadius.circular(height),
         child: SizedBox(
@@ -258,17 +270,18 @@ class GrammarEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      titleAlignment: ListTileTitleAlignment.top,
       title: Text(
         '${point.level} · ${point.pattern}',
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-          fontSize: 19,
+        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+          fontSize: 24,
           fontWeight: FontWeight.w700,
           height: 1.4,
         ),
       ),
       subtitle: Padding(
-        padding: const EdgeInsets.only(top: 6),
+        padding: const EdgeInsets.only(top: 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -287,7 +300,12 @@ class GrammarEntry extends StatelessWidget {
           if (saved)
             Padding(
               padding: const EdgeInsets.only(right: 4),
-              child: Icon(Icons.bookmark, size: 18, color: colors.primary),
+              child: Icon(
+                Icons.bookmark,
+                size: 20,
+                color: colors.primary,
+                semanticLabel: 'Đã lưu',
+              ),
             ),
           Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
         ],
@@ -343,14 +361,14 @@ class LearningStatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: fg),
-          const SizedBox(width: 5),
+          Icon(icon, size: 16, color: fg),
+          const SizedBox(width: 6),
           Flexible(
             child: Text(
               status.label,
               style: TextStyle(
                 color: fg,
-                fontSize: 12,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -368,19 +386,15 @@ class GrammarExamplePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(Icons.translate_outlined, size: 15, color: colors.primary),
-              const SizedBox(width: 6),
+              Icon(Icons.translate_outlined, size: 18, color: colors.primary),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Câu ví dụ trong kho',
@@ -396,17 +410,17 @@ class GrammarExamplePanel extends StatelessWidget {
           Text(
             example.japanese,
             style: const TextStyle(
-              fontSize: 18,
-              height: 1.6,
+              fontSize: 20,
+              height: 1.5,
               fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(height: 8),
           Container(
-            padding: const EdgeInsets.only(left: 10),
+            padding: const EdgeInsets.only(left: 12),
             decoration: BoxDecoration(
               border: Border(
-                left: BorderSide(color: colors.primary, width: 2.5),
+                left: BorderSide(color: colors.primaryContainer, width: 3),
               ),
             ),
             child: Text(
@@ -439,25 +453,17 @@ class LearningNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final foreground = accentColor ?? colors.primary;
+    final foreground = accentColor ?? colors.onSecondaryContainer;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: color ?? colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
+        color: color ?? colors.secondaryContainer,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: foreground.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 18, color: foreground),
-          ),
+          Icon(icon, size: 22, color: foreground),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -465,12 +471,13 @@ class LearningNotice extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: foreground,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 4),
-                Text(message, style: TextStyle(color: colors.onSurfaceVariant)),
+                Text(message, style: TextStyle(color: foreground)),
               ],
             ),
           ),
@@ -510,10 +517,15 @@ class LearningError extends StatelessWidget {
               children: [
                 Icon(Icons.error_outline, color: colors.error),
                 const SizedBox(width: 10),
-                Expanded(child: Text(message)),
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(message, style: TextStyle(color: colors.error)),
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh),

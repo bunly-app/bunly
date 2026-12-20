@@ -74,24 +74,22 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
               }
             : null);
 
+    final type = Theme.of(context).textTheme;
+    final mismatch = validation == 'Mật khẩu xác nhận chưa khớp.';
     return Scaffold(
-      appBar: widget.isRecoveryFlow
-          ? null
-          : AppBar(title: const Text('Cập nhật mật khẩu')),
+      appBar: widget.isRecoveryFlow ? null : AppBar(),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
               child: Container(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: colors.surfaceContainerLowest,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: tones.subtleBorder.withValues(alpha: 0.45),
-                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: tones.subtleBorder),
                 ),
                 child: updated
                     ? Column(
@@ -114,16 +112,23 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
-                          Text(
-                            'Mật khẩu đã được cập nhật',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                          Semantics(
+                            header: true,
+                            liveRegion: true,
+                            child: Text(
+                              widget.previewMode
+                                  ? 'Mô phỏng hoàn tất'
+                                  : 'Mật khẩu đã được cập nhật',
+                              textAlign: TextAlign.center,
+                              style: type.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Text(
                             widget.previewMode
-                                ? 'Xem trước màn hình hoàn tất (S04c). Khi kết nối Supabase, mật khẩu mới sẽ có hiệu lực ngay trên tài khoản của bạn.'
+                                ? 'Mật khẩu của tài khoản thật không thay đổi.'
                                 : 'Bạn có thể tiếp tục học ngay với mật khẩu mới.',
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium
@@ -159,94 +164,126 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                             child: BunlyLogoMark(size: 52, borderRadius: 14),
                           ),
                           const SizedBox(height: 14),
-                          Text(
-                            widget.isRecoveryFlow
-                                ? 'Tạo mật khẩu mới'
-                                : 'Đổi mật khẩu',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            widget.isRecoveryFlow
-                                ? 'Liên kết khôi phục đã hợp lệ. Nhập mật khẩu mới tối thiểu 8 ký tự trước khi vào ứng dụng.'
-                                : 'Nhập mật khẩu mới tối thiểu 8 ký tự cho tài khoản đang đăng nhập.',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: colors.onSurfaceVariant),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              widget.isRecoveryFlow || widget.previewMode
+                                  ? 'Tạo mật khẩu mới'
+                                  : 'Đổi mật khẩu',
+                              textAlign: TextAlign.center,
+                              style: type.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                           if (widget.previewMode) ...[
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 16),
                             Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: colors.surfaceContainer,
-                                borderRadius: BorderRadius.circular(10),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
                               ),
-                              child: Text(
-                                'Xem trước giao diện S04b · Chưa kết nối máy chủ Supabase.',
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: colors.onSurfaceVariant),
+                              decoration: BoxDecoration(
+                                color: colors.secondaryContainer,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.visibility_outlined,
+                                    size: 20,
+                                    color: colors.onSecondaryContainer,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Xem trước · Thao tác này không đổi mật khẩu thật.',
+                                      style: type.labelMedium?.copyWith(
+                                        color: colors.onSecondaryContainer,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
-                          const SizedBox(height: 18),
-                          Text(
-                            'Mật khẩu mới',
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 6),
-                          TextField(
-                            controller: password,
-                            enabled: !state.isLoading,
-                            obscureText: hidden,
-                            textInputAction: TextInputAction.next,
-                            autofillHints: const [AutofillHints.newPassword],
-                            decoration: InputDecoration(
-                              hintText: 'Ít nhất 8 ký tự',
-                              prefixIcon: const Icon(Icons.lock_outline),
-                              suffixIcon: TextButton.icon(
-                                onPressed: () =>
-                                    setState(() => hidden = !hidden),
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(0, 36),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                  ),
-                                ),
-                                icon: Icon(
-                                  hidden
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  size: 18,
-                                ),
-                                label: Text(hidden ? 'Hiện' : 'Ẩn'),
+                          const SizedBox(height: 24),
+                          ExcludeSemantics(
+                            child: Text(
+                              'Mật khẩu mới',
+                              style: type.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 14),
-                          Text(
-                            'Xác nhận mật khẩu mới',
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 6),
-                          TextField(
-                            controller: confirmation,
-                            enabled: !state.isLoading,
-                            obscureText: hidden,
-                            textInputAction: TextInputAction.done,
-                            autofillHints: const [AutofillHints.newPassword],
-                            onSubmitted: (_) => _submit(),
-                            decoration: const InputDecoration(
-                              hintText: 'Nhập lại mật khẩu mới',
-                              prefixIcon: Icon(Icons.verified_user_outlined),
+                          const SizedBox(height: 8),
+                          Semantics(
+                            label: 'Mật khẩu mới',
+                            child: TextField(
+                              controller: password,
+                              enabled: !state.isLoading,
+                              obscureText: hidden,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.newPassword],
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                errorText: !mismatch ? validation : null,
+                                errorMaxLines: 5,
+                                suffixIcon: IconButton(
+                                  tooltip: hidden
+                                      ? 'Hiện mật khẩu'
+                                      : 'Ẩn mật khẩu',
+                                  onPressed: () =>
+                                      setState(() => hidden = !hidden),
+                                  icon: Icon(
+                                    hidden
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                          if (errorMessage != null) ...[
+                          if (validation == null || mismatch) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Ít nhất 8 ký tự.',
+                              style: type.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          ExcludeSemantics(
+                            child: Text(
+                              'Xác nhận mật khẩu mới',
+                              style: type.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Semantics(
+                            label: 'Xác nhận mật khẩu mới',
+                            child: TextField(
+                              controller: confirmation,
+                              enabled: !state.isLoading,
+                              obscureText: hidden,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [AutofillHints.newPassword],
+                              onSubmitted: (_) => _submit(),
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(
+                                  Icons.verified_user_outlined,
+                                ),
+                                errorText: mismatch ? validation : null,
+                                errorMaxLines: 5,
+                              ),
+                            ),
+                          ),
+                          if (errorMessage != null && validation == null) ...[
                             const SizedBox(height: 12),
                             Container(
                               padding: const EdgeInsets.all(12),
@@ -254,10 +291,13 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                                 color: colors.errorContainer,
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: Text(
-                                errorMessage,
-                                style: TextStyle(
-                                  color: colors.onErrorContainer,
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  errorMessage,
+                                  style: TextStyle(
+                                    color: colors.onErrorContainer,
+                                  ),
                                 ),
                               ),
                             ),
@@ -268,7 +308,10 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                             child: Text(
                               state.isLoading
                                   ? 'Đang cập nhật…'
+                                  : widget.previewMode
+                                  ? 'Mô phỏng đổi mật khẩu'
                                   : 'Lưu mật khẩu mới',
+                              textAlign: TextAlign.center,
                             ),
                           ),
                           if (widget.isRecoveryFlow && !widget.previewMode) ...[

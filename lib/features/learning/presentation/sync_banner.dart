@@ -111,81 +111,111 @@ class _SyncBannerState extends ConsumerState<SyncBanner>
       }
     });
     final pending = ref.watch(pendingSyncProvider);
-    final conflicts = ref.watch(noteConflictsProvider).valueOrNull ?? const [];
+    final conflictState = ref.watch(noteConflictsProvider);
+    final conflicts = conflictState.valueOrNull ?? const [];
     final hasConflict = conflicts.isNotEmpty;
-    final count = pending.valueOrNull ?? 0;
-    final hasError = pending.hasError || failed;
-    if (!loading && !hasError && !hasConflict && count == 0) {
+    final count = pending.asData?.value;
+    final hasError = pending.hasError || conflictState.hasError || failed;
+    if (!loading &&
+        !hasError &&
+        !hasConflict &&
+        (count == null || count == 0)) {
       return const SizedBox.shrink();
     }
 
     final colors = Theme.of(context).colorScheme;
-    final text = pending.hasError
-        ? 'Chưa đọc được hàng đợi đồng bộ. Chạm để thử lại.'
-        : failed
-        ? 'Chưa đồng bộ được. Chạm để thử lại.'
+    final foreground = hasError
+        ? colors.onErrorContainer
         : hasConflict
-        ? 'Có ${conflicts.length} xung đột ghi chú cần xử lý trong Sổ tay'
-        : loading
-        ? 'Đang tự đồng bộ…'
-        : 'Đang tự đồng bộ $count mục…';
+        ? colors.onTertiaryContainer
+        : colors.onSurfaceVariant;
+    final messages = <String>[
+      if (hasConflict) 'Có ${conflicts.length} xung đột ghi chú trong Sổ học',
+      if (loading) 'Đang tự đồng bộ…',
+      if (failed) 'Chưa đồng bộ được. Chạm để thử lại.',
+      if (pending.hasError)
+        'Chưa đọc được hàng đợi đồng bộ.'
+      else if (count != null && count > 0 && !loading)
+        'Đang chờ đồng bộ ($count)',
+      if (conflictState.hasError) 'Chưa đọc được trạng thái xung đột ghi chú.',
+      if (!loading && !failed) 'Chạm để đồng bộ ngay',
+    ];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
-      child: Material(
-        color: hasError
-            ? colors.errorContainer
-            : hasConflict
-            ? colors.tertiaryContainer
-            : colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .28,
+        ),
+        child: Material(
+          color: hasError
+              ? colors.errorContainer
+              : hasConflict
+              ? colors.tertiaryContainer
+              : colors.surfaceContainerLow,
           borderRadius: BorderRadius.circular(14),
-          onTap: loading ? null : run,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                if (loading)
-                  SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: colors.primary,
-                    ),
-                  )
-                else
-                  Icon(
-                    hasError
-                        ? Icons.cloud_off_outlined
-                        : hasConflict
-                        ? Icons.merge_type_rounded
-                        : Icons.cloud_upload_outlined,
-                    size: 16,
-                    color: hasError
-                        ? colors.onErrorContainer
-                        : hasConflict
-                        ? colors.onTertiaryContainer
-                        : colors.primary,
-                  ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    text,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: hasError
-                          ? colors.onErrorContainer
-                          : hasConflict
-                          ? colors.onTertiaryContainer
-                          : colors.onSurfaceVariant,
-                      fontWeight: hasConflict ? FontWeight.w700 : null,
-                    ),
-                  ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: loading ? null : run,
+            child: SingleChildScrollView(
+              primary: false,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
                 ),
-                if (hasError)
-                  Icon(Icons.refresh, size: 16, color: colors.onErrorContainer),
-              ],
+                child: Row(
+                  children: [
+                    if (loading)
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: foreground,
+                        ),
+                      )
+                    else
+                      Icon(
+                        hasError
+                            ? Icons.cloud_off_outlined
+                            : hasConflict
+                            ? Icons.merge_type_rounded
+                            : Icons.cloud_upload_outlined,
+                        size: 20,
+                        color: foreground,
+                      ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Semantics(
+                        liveRegion: true,
+                        button: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final message in messages)
+                              Text(
+                                message,
+                                style: Theme.of(context).textTheme.labelMedium
+                                    ?.copyWith(
+                                      color: foreground,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (hasError)
+                      Icon(
+                        Icons.refresh,
+                        size: 16,
+                        color: colors.onErrorContainer,
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

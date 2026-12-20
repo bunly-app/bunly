@@ -95,31 +95,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(voice ? 'Nói một câu' : 'Dịch Việt → Nhật'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  'Luyện cục bộ',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: colors.secondary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+        title: Text(voice ? 'Nói tiếng Nhật' : 'Dịch Việt → Nhật'),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -127,71 +103,6 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
           child: LearningPage(
             storageKey: voice ? 'voice-preview' : 'translation-preview',
             children: [
-              LearningNotice(
-                title: voice
-                    ? 'Nhận dạng giọng nói tiếng Nhật (ja-JP)'
-                    : 'Góp ý AI chưa kết nối',
-                icon: voice ? Icons.mic_outlined : Icons.translate,
-                message: voice
-                    ? 'Bấm nút Micro để nói câu tiếng Nhật trực tiếp hoặc nhập tay, sau đó đối chiếu cấu trúc 〜たことがある bằng AI trên máy.'
-                    : 'Tự viết bản dịch và đối chiếu câu tham khảo. Bản này không gửi bài cho AI hoặc chấm câu tự do.',
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      _MetaBadge(
-                        label: voice ? 'JLPT N4' : 'JLPT N4',
-                        bg: colors.secondaryContainer,
-                        fg: colors.onSecondaryContainer,
-                      ),
-                      _MetaBadge(
-                        label: voice ? 'Ngữ pháp phản xạ' : 'Kinh nghiệm',
-                        bg: colors.surfaceContainerHigh,
-                        fg: colors.onSurfaceVariant,
-                      ),
-                      if (voice)
-                        _MetaBadge(
-                          label: 'Micro ja-JP',
-                          bg: colors.surfaceContainer,
-                          fg: colors.secondary,
-                        ),
-                    ],
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: colors.primary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          'Lưu tạm trong phiên',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: colors.secondary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
               if (voice)
                 _VoiceContextCard(colors: colors, tones: tones)
               else
@@ -219,169 +130,131 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
               ],
               LearningSection(
                 children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  Text(
+                    voice
+                        ? (confirmed
+                              ? 'Câu đã xác nhận'
+                              : speechDraft == null
+                              ? 'Nhập câu tiếng Nhật'
+                              : 'Rà lại và sửa bản chép')
+                        : 'Bản dịch của bạn',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            voice
-                                ? Icons.record_voice_over_outlined
-                                : Icons.edit_note,
-                            size: 20,
-                            color: colors.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              voice
-                                  ? 'Văn bản thay lời nói'
-                                  : 'Bản dịch của bạn',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ],
+                      Icon(
+                        Icons.info_outline,
+                        size: 20,
+                        color: colors.tertiary,
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
+                      const SizedBox(width: 8),
+                      Expanded(
                         child: Text(
-                          '$charCount ký tự',
-                          style: Theme.of(context).textTheme.labelSmall
+                          'Rời màn sẽ mất bản nháp',
+                          style: Theme.of(context).textTheme.labelMedium
                               ?.copyWith(
-                                color: colors.secondary,
-                                fontWeight: FontWeight.w600,
+                                color: colors.tertiary,
+                                fontWeight: FontWeight.w700,
                               ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   TextField(
                     controller: input,
                     readOnly: confirmed,
                     minLines: 3,
                     maxLines: 6,
                     maxLength: 2000,
-                    style: const TextStyle(fontSize: 21, height: 1.6),
+                    style: const TextStyle(fontSize: 20, height: 1.5),
                     decoration: InputDecoration(
                       hintText: 'Nhập tiếng Nhật…',
+                      counterText: '',
                       filled: true,
                       fillColor: colors.surfaceContainerLow,
                     ),
                     onChanged: (_) => setState(() {}),
                   ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      Text(
+                        'Không lưu lịch sử hoặc sổ lỗi',
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: colors.onSurfaceVariant),
+                      ),
+                      Text(
+                        '$charCount / 2.000 ký tự',
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                    ],
+                  ),
                   if (!confirmed) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Chèn nhanh',
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 4),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(
-                          'Chèn nhanh:',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
-                        ),
                         for (final token in ['。', 'は', 'に', 'へ', 'を'])
                           ActionChip(
-                            label: Text(token),
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            label: Text(
+                              token,
+                              style: const TextStyle(fontSize: 20, height: 1.5),
+                            ),
                             onPressed: () => _insertToken(token),
                           ),
                       ],
                     ),
                     const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            size: 16,
-                            color: colors.secondary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              voice
-                                  ? 'Câu thu âm từ Micro sẽ tự điền vào đây để bạn rà lại Kanji/Kana (hoặc gõ tay bằng IME).'
-                                  : 'Nhiều cách dịch được chấp nhận nếu đúng ngữ pháp mục tiêu và ngữ cảnh.',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: colors.onSurfaceVariant),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    InkWell(
-                      onTap: () => setState(() => hint = !hint),
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.lightbulb_outline,
-                              size: 18,
-                              color: colors.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    hint
-                                        ? 'Ẩn gợi ý cấu trúc'
-                                        : 'Xem gợi ý cấu trúc',
-                                    style: TextStyle(
-                                      color: colors.primary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Mẫu tham khảo: V-た + ことがある',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                  ),
-                                ],
+                    Semantics(
+                      button: true,
+                      expanded: hint,
+                      child: InkWell(
+                        onTap: () => setState(() => hint = !hint),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.lightbulb_outline,
+                                color: colors.primary,
+                                size: 20,
                               ),
-                            ),
-                            Icon(
-                              hint
-                                  ? Icons.keyboard_arrow_up
-                                  : Icons.keyboard_arrow_down,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  hint
+                                      ? 'Ẩn gợi ý cấu trúc'
+                                      : 'Xem gợi ý cấu trúc',
+                                  style: TextStyle(
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                hint ? Icons.expand_less : Icons.expand_more,
+                                color: colors.primary,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -399,7 +272,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
                       ),
                       child: Text(
                         voice
-                            ? 'Công thức: 富士山に + 登った (V-た) + ことがあります。'
+                            ? '“Fuji-san ni nobotta koto ga arimasu ka?”\nDùng 富士山に + 登った (thể た) + ことがあります。'
                             : 'Động từ thể た + ことがある / ことがあります. Dùng để nói về trải nghiệm đã qua.',
                       ),
                     ),
@@ -420,12 +293,13 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
                 )
               else ...[
                 LearningNotice(
-                  title: 'Văn bản đã được bạn xác nhận',
+                  title: 'Đã xác nhận văn bản',
                   icon: Icons.verified_user_outlined,
                   color: tones.statusLearningBg,
                   accentColor: tones.statusLearningFg,
-                  message:
-                      'Chưa gửi đến dịch vụ bên ngoài. Câu tham khảo là nội dung sẵn có trên máy, chưa phải nhận xét AI về bài của bạn.',
+                  message: voice
+                      ? 'Máy sẽ kiểm tra cấu trúc trong văn bản. Bài này không chấm phát âm.'
+                      : 'Bạn có thể tự đối chiếu với câu mẫu trên máy. Bài dịch không được chấm tự động.',
                 ),
                 const SizedBox(height: 14),
                 if (!reference)
@@ -452,29 +326,6 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
                   label: const Text('Tự sửa và thử lại'),
                 ),
               ],
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.lock_outline, size: 16, color: colors.secondary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Bản nháp chỉ giữ trong màn này; rời màn sẽ mất bản nháp. Chưa lưu lịch sử hoặc sổ lỗi.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
@@ -491,105 +342,41 @@ class _TranslationContextCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      LearningSection(
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'CÂU TIẾNG VIỆT GỐC',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.secondary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              _MetaBadge(
-                label: 'Mục tiêu: 〜たことがある',
-                bg: colors.secondaryContainer,
-                fg: colors.onSecondaryContainer,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '“Tôi đã từng đi Nhật.”',
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.forum_outlined, size: 16, color: colors.secondary),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Ngữ cảnh đàm thoại',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Kể chuyện chia sẻ kỷ niệm thông thường với bạn bè, đồng nghiệp mới quen trong không gian trò chuyện tự nhiên.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
+      _MetaBadge(
+        label: 'Bài mẫu · N4',
+        bg: tones.primaryFixed,
+        fg: tones.onPrimaryFixed,
       ),
       const SizedBox(height: 12),
-      Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [colors.primaryContainer, colors.tertiaryContainer],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(14),
+      Text(
+        '“Tôi đã từng đi Nhật.”',
+        style: Theme.of(
+          context,
+        ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        'Kể với bạn bè về một trải nghiệm đã qua.',
+        style: TextStyle(color: colors.onSurfaceVariant),
+      ),
+      const SizedBox(height: 12),
+      Text('Mẫu cần dùng', style: Theme.of(context).textTheme.labelMedium),
+      Text(
+        '〜たことがある',
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          fontSize: 24,
+          height: 1.5,
+          fontWeight: FontWeight.w700,
+          color: colors.primary,
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.tips_and_updates_outlined,
-              color: colors.onPrimaryContainer,
-              size: 20,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Gợi nhắc: Sử dụng thể quá khứ (た) để diễn tả trải nghiệm đã qua.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colors.onPrimaryContainer,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
+      ),
+      Text(
+        'Tự đối chiếu với câu mẫu trên máy.',
+        style: Theme.of(
+          context,
+        ).textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant),
       ),
     ],
   );
@@ -603,151 +390,44 @@ class _VoiceContextCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      LearningSection(
-        children: [
-          Text(
-            '〜たことがある',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: colors.primary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '(Đã từng làm gì đó / Kinh nghiệm)',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _MetaBadge(
-                label: 'V-た',
-                bg: colors.secondaryContainer,
-                fg: colors.onSecondaryContainer,
-              ),
-              const Text('+', style: TextStyle(fontWeight: FontWeight.w700)),
-              _MetaBadge(
-                label: 'ことがある',
-                bg: colors.surfaceContainerHigh,
-                fg: colors.onSurface,
-              ),
-              Text(
-                '→ Diễn tả trải nghiệm quá khứ',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ],
+      _MetaBadge(
+        label: 'Bài mẫu · N4',
+        bg: tones.primaryFixed,
+        fg: tones.onPrimaryFixed,
       ),
       const SizedBox(height: 12),
-      LearningSection(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  colors.surfaceContainerHigh,
-                  colors.secondaryContainer.withValues(alpha: 0.7),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.landscape_outlined, size: 28, color: colors.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _MetaBadge(
-                        label: 'Tình huống thực tế',
-                        bg: colors.primaryContainer,
-                        fg: colors.onPrimaryContainer,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Chủ đề: Leo núi Phú Sĩ (富士山)',
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Kể rằng bạn đã từng leo núi Phú Sĩ',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Hãy vận dụng mẫu ngữ pháp mục tiêu để trả lời câu hỏi của người bạn Nhật: “Fuji-san ni nobotta koto ga arimasu ka?”',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.lightbulb_outline,
-                      size: 16,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'GỢI Ý TỪ VỰNG',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  '富士山 (ふじさん) · 登る (のぼる)',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Núi Phú Sĩ + Leo · Ý tưởng: “Tôi đã từng leo núi Phú Sĩ một lần.”',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      Text(
+        'Kể rằng bạn đã từng leo núi Phú Sĩ',
+        style: Theme.of(
+          context,
+        ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        '〜たことがある',
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          color: colors.primary,
+          fontSize: 24,
+          height: 1.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        '富士山 (ふじさん) · 登る (のぼる)',
+        style: TextStyle(fontSize: 20, height: 1.5),
+      ),
+      Text(
+        'Núi Phú Sĩ · Leo núi',
+        style: Theme.of(
+          context,
+        ).textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant),
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        'Máy kiểm tra cấu trúc câu trong văn bản, không chấm phát âm.',
       ),
     ],
   );
@@ -774,181 +454,110 @@ class _VoiceRecorderCard extends StatelessWidget {
   final ColorScheme colors;
   final BunlyTones tones;
 
-  static const _bars = <double>[
-    10,
-    18,
-    26,
-    14,
-    28,
-    34,
-    22,
-    16,
-    30,
-    20,
-    12,
-    24,
-    14,
-  ];
-
   @override
   Widget build(BuildContext context) {
     final conf = draft?.confidence;
     final tier = draft?.confidenceTier ?? OcrConfidenceTier.unknown;
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: listening || draft != null
-              ? colors.primary.withValues(alpha: 0.45)
-              : tones.subtleBorder.withValues(alpha: 0.35),
+    return LearningSection(
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            listening
+                ? 'Đang nghe…'
+                : warning != null
+                ? 'Chưa nhận được câu mới'
+                : confirmed
+                ? 'Đã xác nhận'
+                : draft != null
+                ? 'Đã nhận câu · Bạn có thể sửa bên dưới'
+                : 'Sẵn sàng · Bạn cũng có thể gõ câu',
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          key: const ValueKey('practice-voice-mic-button'),
+          onPressed: confirmed || listening ? null : onListen,
+          icon: listening
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.mic, size: 18),
+          label: Text(
+            listening
+                ? 'Đang nghe…'
+                : draft == null
+                ? 'Nói tiếng Nhật'
+                : 'Nói lại',
+            textAlign: TextAlign.center,
+          ),
+        ),
+        if (warning != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: colors.errorContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              warning!,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: colors.onErrorContainer),
+            ),
+          ),
+        ],
+        if (draft != null) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
             children: [
-              Icon(
-                listening ? Icons.graphic_eq : Icons.mic_outlined,
-                size: 18,
-                color: colors.primary,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  listening
-                      ? 'Đang lắng nghe giọng nói tiếng Nhật (ja-JP)…'
-                      : draft != null
-                      ? 'Đã nhận dạng giọng nói tiếng Nhật (ja-JP)'
-                      : 'Thu âm giọng nói tiếng Nhật qua Micro (ja-JP)',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: colors.onSurface,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              _MetaBadge(
+                label: conf != null
+                    ? 'Độ tin cậy: ${ocrConfidenceLabel(tier)} (${(conf * 100).round()}%)'
+                    : 'Thiết bị không cung cấp độ tin cậy',
+                bg: tones.primaryFixed,
+                fg: tones.onPrimaryFixed,
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          FilledButton.tonalIcon(
-            key: const ValueKey('practice-voice-mic-button'),
-            onPressed: confirmed || listening ? null : onListen,
-            icon: listening
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.mic, size: 18),
-            label: Text(
-              listening
-                  ? 'Đang thu âm (ja-JP)…'
-                  : draft == null
-                  ? 'Bấm để nói tiếng Nhật (Micro)'
-                  : 'Đọc lại bằng Micro',
+          if (draft!.alternatives.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Chọn cách viết khác',
+              style: Theme.of(
+                context,
+              ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            height: 46,
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (final height in _bars)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: Container(
-                        width: 4,
-                        height: height,
-                        decoration: BoxDecoration(
-                          color:
-                              (listening || draft != null
-                                      ? colors.primary
-                                      : tones.primaryFixedDim)
-                                  .withValues(alpha: 0.78),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          if (warning != null) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: colors.errorContainer,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                warning!,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: colors.onErrorContainer),
-              ),
-            ),
-          ],
-          if (draft != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 4),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
-                _MetaBadge(
-                  label: conf != null
-                      ? 'Độ tin cậy: ${ocrConfidenceLabel(tier)} (${(conf * 100).round()}%)'
-                      : 'Nhận dạng ja-JP',
-                  bg: tones.primaryFixed,
-                  fg: tones.onPrimaryFixed,
-                ),
-                if (draft!.latencyMs != null)
-                  _MetaBadge(
-                    label: '${draft!.latencyMs} ms',
-                    bg: colors.surfaceContainerHigh,
-                    fg: colors.onSurfaceVariant,
+                for (final alt in draft!.alternatives)
+                  ActionChip(
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    label: Text(
+                      alt,
+                      style: const TextStyle(fontSize: 20, height: 1.5),
+                    ),
+                    onPressed: onSelectAlternative == null
+                        ? null
+                        : () => onSelectAlternative!(alt),
                   ),
               ],
             ),
-            if (draft!.alternatives.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Chọn phương án Kanji/Kana khác:',
-                style: Theme.of(
-                  context,
-                ).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final alt in draft!.alternatives)
-                    ActionChip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(alt, style: const TextStyle(fontSize: 12)),
-                      onPressed: onSelectAlternative == null
-                          ? null
-                          : () => onSelectAlternative!(alt),
-                    ),
-                ],
-              ),
-            ],
           ],
         ],
-      ),
+      ],
     );
   }
 }
@@ -1060,9 +669,9 @@ class _FeedbackComparisonSection extends StatelessWidget {
                     Expanded(
                       child: Text(
                         targetMatch != null
-                            ? 'AI trên máy (${detection!.latencyMs} ms): Đã nhận diện đúng cấu trúc mục tiêu 〜たことがある${targetMatch.span != null ? ' tại 「${targetMatch.span!.text}」' : ''}.'
-                            : 'AI trên máy chưa thấy cụm V-た + ことがある/あります trong câu bạn vừa đọc. Hãy đối chiếu với gợi ý bên dưới.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            ? 'Máy đã tìm thấy cấu trúc 〜たことがある${targetMatch.span != null ? ' trong 「${targetMatch.span!.text}」' : ''}.'
+                            : 'Máy chưa tìm thấy cấu trúc 〜たことがある trong câu đã xác nhận. Hãy đối chiếu với câu mẫu.',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: targetMatch != null
                               ? tones.onPrimaryFixed
                               : colors.onSurfaceVariant,
@@ -1184,10 +793,10 @@ class _FeedbackComparisonSection extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'Có thể có cách diễn đạt khác phù hợp. Đây là mẫu tham khảo từ thiết kế, chưa đánh giá đúng/sai hoặc độ tự nhiên của câu bạn nhập.',
+              'Câu mẫu có sẵn trên máy để bạn tự đối chiếu. Có thể có cách diễn đạt khác phù hợp.',
               style: Theme.of(
                 context,
-              ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+              ).textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant),
             ),
           ],
         ),
@@ -1211,11 +820,7 @@ class _CriterionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(12),
-    ),
+    padding: const EdgeInsets.symmetric(vertical: 8),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1243,7 +848,7 @@ class _CriterionCard extends StatelessWidget {
           body,
           style: Theme.of(
             context,
-          ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+          ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
         ),
       ],
     ),
@@ -1268,7 +873,7 @@ class _MetaBadge extends StatelessWidget {
       label,
       style: Theme.of(
         context,
-      ).textTheme.labelSmall?.copyWith(color: fg, fontWeight: FontWeight.w700),
+      ).textTheme.labelMedium?.copyWith(color: fg, fontWeight: FontWeight.w700),
     ),
   );
 }

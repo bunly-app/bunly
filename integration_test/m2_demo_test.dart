@@ -81,16 +81,25 @@ void main() {
     await tester.pumpAndSettle();
     await waitFor(find.text('Bỏ lưu mẫu'));
     expect(find.text('Bỏ lưu mẫu'), findsOneWidget);
-    await tester.tap(
-      find
-          .byWidgetPredicate(
-            (widget) => widget is DropdownButtonFormField<LearningStatus>,
-          )
-          .first,
+    final learningPill = find.byKey(const ValueKey('status-pill-learning'));
+    await reveal(learningPill);
+    expect(
+      find.descendant(
+        of: learningPill,
+        matching: find.text(LearningStatus.learning.label),
+      ),
+      findsOneWidget,
     );
+    await tester.tap(learningPill);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Đang học').last);
-    await tester.pumpAndSettle();
+    await waitFor(
+      find.descendant(
+        of: learningPill,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.selected == true,
+        ),
+      ),
+    );
     await reveal(find.text('Lưu ghi chú'));
     await tester.ensureVisible(find.byType(TextField).last);
     await tester.pumpAndSettle();
@@ -102,12 +111,11 @@ void main() {
     await waitFor(find.text('Đã lưu trên thiết bị.'));
     await reveal(find.text(noteText));
     expect(find.text(noteText), findsOneWidget);
-    final noteTile = find.ancestor(
-      of: find.text(noteText),
-      matching: find.byType(ListTile),
-    );
+    final noteColumn = find
+        .ancestor(of: find.text(noteText), matching: find.byType(Column))
+        .first;
     final edit = find.descendant(
-      of: noteTile,
+      of: noteColumn,
       matching: find.byTooltip('Sửa ghi chú'),
     );
     await tester.ensureVisible(edit);

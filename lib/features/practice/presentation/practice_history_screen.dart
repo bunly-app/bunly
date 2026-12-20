@@ -68,6 +68,38 @@ class _PracticeHistoryScreenState extends ConsumerState<PracticeHistoryScreen> {
     final retryBankQuestions = bank
         .where((q) => analytics.unresolvedQuestionIds.contains(q.id))
         .toList(growable: false);
+    final unsupported = !errorsOnly && (kind == 'Dịch' || kind == 'Nói');
+    final attemptsReady = attemptsAsync.hasValue && !attemptsAsync.hasError;
+    final questionsReady = questionsAsync.hasValue && !questionsAsync.hasError;
+    final typeFilter =
+        errorsOnly &&
+        (errorCategory == 'Trắc nghiệm' || errorCategory == 'Điền khuyết');
+    final canSummarize = attemptsReady && !attemptsAsync.isLoading;
+    final errorDetailsLoading =
+        errorsOnly &&
+        (catalogAsync.isLoading ||
+            reviewAsync.isLoading ||
+            questionsAsync.isLoading);
+    final errorDetailsFailed =
+        errorsOnly &&
+        (catalogAsync.hasError ||
+            reviewAsync.hasError ||
+            questionsAsync.hasError);
+    final showEmpty =
+        canSummarize &&
+        (!typeFilter || questionsReady) &&
+        !errorDetailsLoading &&
+        !errorDetailsFailed;
+    final noErrors = errorsOnly && analytics.unresolvedErrorCount == 0;
+    final type = Theme.of(context).textTheme;
+    final caption = type.labelMedium?.copyWith(color: colors.onSurfaceVariant);
+
+    // Reserve the same space in both states so filters don't jump between rows.
+    Widget filterIcon(bool selected) => Icon(
+      selected ? Icons.check : Icons.radio_button_off,
+      size: 16,
+      color: selected ? colors.onSecondaryContainer : colors.onSurfaceVariant,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -79,74 +111,49 @@ class _PracticeHistoryScreenState extends ConsumerState<PracticeHistoryScreen> {
           child: LearningPage(
             storageKey: errorsOnly ? 'practice-errors' : 'practice-history',
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainer,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      config.connected
-                          ? Icons.sync_outlined
-                          : Icons.storage_outlined,
-                      size: 16,
-                      color: colors.secondary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        errorsOnly
-                            ? (config.connected
-                                  ? 'Sổ lỗi cá nhân · Lưu trên máy & đồng bộ'
-                                  : 'Sổ lỗi cá nhân · Dữ liệu lưu trên thiết bị')
-                            : (config.connected
-                                  ? 'Nhật ký bài làm · Lưu trên máy & đồng bộ'
-                                  : 'Nhật ký bài làm · Dữ liệu lưu trên thiết bị'),
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              Text(
+                config.connected
+                    ? 'Bài làm trên thiết bị'
+                    : 'Bản demo · Bài làm trên thiết bị',
+                style: caption,
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               if (errorsOnly) ...[
-                _ErrorOverviewBanner(
-                  colors: colors,
-                  tones: tones,
-                  unresolvedCount: analytics.unresolvedErrorCount,
-                  weakGroupCount: analytics.weakGrammars.length,
-                  resolvedCount: analytics.resolvedErrorCount,
-                  hasData: allAttempts.isNotEmpty,
-                ),
-                const SizedBox(height: 12),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final cat in [
-                        'Tất cả',
-                        'Chưa khắc phục',
-                        'Trắc nghiệm',
-                        'Điền khuyết',
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(cat),
-                            selected: errorCategory == cat,
-                            onSelected: (_) =>
-                                setState(() => errorCategory = cat),
-                          ),
-                        ),
-                    ],
+                if (canSummarize &&
+                    allAttempts.isNotEmpty &&
+                    (!noErrors || visibleAttempts.isNotEmpty)) ...[
+                  _ErrorOverviewBanner(
+                    colors: colors,
+                    tones: tones,
+                    unresolvedCount: analytics.unresolvedErrorCount,
+                    weakGroupCount: analytics.weakGrammars
+                        .where((g) => g.unresolvedWrongCount > 0)
+                        .length,
+                    resolvedCount: analytics.resolvedErrorCount,
+                    hasData: allAttempts.isNotEmpty,
                   ),
+                  const SizedBox(height: 12),
+                ],
+                Text('Lọc lỗi', style: type.titleMedium),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final cat in [
+                      'Tất cả',
+                      'Chưa khắc phục',
+                      'Trắc nghiệm',
+                      'Điền khuyết',
+                    ])
+                      ChoiceChip(
+                        avatar: filterIcon(errorCategory == cat),
+                        showCheckmark: false,
+                        label: Text(cat),
+                        selected: errorCategory == cat,
+                        onSelected: (_) => setState(() => errorCategory = cat),
+                      ),
+                  ],
                 ),
                 if (retryBankQuestions.isNotEmpty) ...[
                   const SizedBox(height: 12),
@@ -163,57 +170,95 @@ class _PracticeHistoryScreenState extends ConsumerState<PracticeHistoryScreen> {
                     ),
                     icon: const Icon(Icons.replay),
                     label: Text(
-                      'Ôn lại ngay (${retryBankQuestions.length} câu chưa khắc phục)',
+                      'Ôn lại ${retryBankQuestions.length} câu chưa khắc phục',
+                      textAlign: TextAlign.center,
                     ),
                   ),
                 ],
               ] else ...[
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final value in [
-                        'Tất cả',
-                        'MCQ & Điền từ',
-                        'Dịch',
-                        'Nói',
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(value),
-                            selected: kind == value,
-                            onSelected: (_) => setState(() => kind = value),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+                Text('Dạng bài', style: type.titleMedium),
                 const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final period in [
-                        'Hôm nay',
-                        '7 ngày qua',
-                        'Tháng này',
-                        'Tất cả',
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: FilterChip(
-                            label: Text(period),
-                            selected: range == period,
-                            onSelected: (_) => setState(() => range = period),
-                          ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final value in [
+                      'Tất cả',
+                      'MCQ & Điền từ',
+                      'Dịch',
+                      'Nói',
+                    ])
+                      ChoiceChip(
+                        avatar: filterIcon(kind == value),
+                        showCheckmark: false,
+                        label: Text(
+                          value == 'MCQ & Điền từ'
+                              ? 'Trắc nghiệm và điền từ'
+                              : value,
                         ),
-                    ],
-                  ),
+                        selected: kind == value,
+                        onSelected: (_) => setState(() => kind = value),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text('Thời gian', style: type.titleMedium),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final period in [
+                      'Hôm nay',
+                      '7 ngày qua',
+                      'Tháng này',
+                      'Tất cả',
+                    ])
+                      FilterChip(
+                        avatar: filterIcon(range == period),
+                        showCheckmark: false,
+                        label: Text(period),
+                        selected: range == period,
+                        onSelected: (_) => setState(() => range = period),
+                      ),
+                  ],
                 ),
               ],
-              const SizedBox(height: 16),
-              if (visibleAttempts.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              if (!unsupported) ...[
+                if (attemptsAsync.hasError)
+                  const LearningNotice(
+                    title: 'Chưa đọc được bài làm',
+                    icon: Icons.error_outline,
+                    message: 'Hãy mở lại màn hình để kiểm tra lịch sử.',
+                  )
+                else if (attemptsAsync.isLoading) ...[
+                  const LinearProgressIndicator(
+                    semanticsLabel: 'Đang đọc bài làm',
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    attemptsAsync.hasValue
+                        ? 'Đang cập nhật bài làm…'
+                        : 'Đang đọc bài làm…',
+                    style: caption,
+                  ),
+                ],
+                if (attemptsReady &&
+                    (allAttempts.isNotEmpty || errorsOnly)) ...[
+                  if (questionsAsync.hasError)
+                    const Text(
+                      'Chưa đọc được kho câu hỏi. Một số chi tiết hoặc bộ lọc có thể chưa đầy đủ.',
+                    )
+                  else if (questionsAsync.isLoading || errorDetailsLoading)
+                    const Text('Đang đọc chi tiết bài làm…'),
+                  if (catalogAsync.hasError)
+                    const Text('Chưa đọc được tên mẫu ngữ pháp.'),
+                  if (reviewAsync.hasError)
+                    const Text('Chưa đọc được lịch ôn.'),
+                ],
+              ],
+              if (attemptsReady && visibleAttempts.isNotEmpty) ...[
                 for (final attempt in visibleAttempts) ...[
                   _AttemptRecordCard(
                     attempt: attempt,
@@ -225,33 +270,26 @@ class _PracticeHistoryScreenState extends ConsumerState<PracticeHistoryScreen> {
                   ),
                   const SizedBox(height: 10),
                 ],
-              ] else ...[
+              ] else if (unsupported || showEmpty) ...[
                 LearningSection(
                   children: [
-                    const SizedBox(height: 6),
-                    Center(
-                      child: Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          color: tones.primaryFixed,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          errorsOnly ? Icons.rule_outlined : Icons.history,
-                          size: 32,
-                          color: tones.onPrimaryFixed,
-                        ),
-                      ),
+                    Icon(
+                      unsupported
+                          ? Icons.info_outline
+                          : errorsOnly
+                          ? Icons.rule_outlined
+                          : Icons.history,
+                      size: 32,
+                      color: colors.primary,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     Text(
-                      allAttempts.isEmpty
-                          ? (errorsOnly
-                                ? 'Chưa có dữ liệu sổ lỗi'
-                                : 'Chưa có bài làm đã lưu')
-                          : (kind == 'Dịch' || kind == 'Nói') && !errorsOnly
-                          ? 'Chưa có nhật ký cho mục "$kind"'
+                      unsupported
+                          ? 'Bài $kind chưa hỗ trợ lưu nhật ký'
+                          : allAttempts.isEmpty
+                          ? 'Chưa có bài làm đã lưu'
+                          : noErrors
+                          ? 'Chưa có lỗi cần ôn'
                           : 'Không có bản ghi phù hợp bộ lọc',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w700,
@@ -260,13 +298,17 @@ class _PracticeHistoryScreenState extends ConsumerState<PracticeHistoryScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      allAttempts.isEmpty
+                      unsupported
+                          ? 'Chọn “Tất cả” để xem các bài trắc nghiệm và điền từ đã lưu.'
+                          : allAttempts.isEmpty
                           ? (errorsOnly
-                                ? 'Bộ lọc: $errorCategory. Khi bạn làm bài luyện tập chuẩn trên máy, các câu làm sai sẽ tự động tổng hợp tại đây.'
-                                : 'Bộ lọc: $kind · $range. Hãy mở bài luyện tập chuẩn để lưu nhật ký bài làm đầu tiên.')
-                          : (kind == 'Dịch' || kind == 'Nói') && !errorsOnly
-                          ? 'Luyện Dịch AI và Nói ASR chưa kết nối lưu nhật ký; hãy chọn "Tất cả" hoặc "MCQ & Điền từ" để xem ${allAttempts.length} lượt đã làm.'
-                          : 'Thử mở rộng khoảng thời gian hoặc đổi bộ lọc để xem ${allAttempts.length} lượt đã lưu.',
+                                ? 'Khi bạn làm bài trong kho, các câu sai sẽ xuất hiện ở đây.'
+                                : 'Lịch sử ghi nhận bài trắc nghiệm và điền từ trong kho luyện tập.')
+                          : noErrors
+                          ? 'Chưa có câu sai cần luyện lại trong các bài đã lưu.'
+                          : errorsOnly
+                          ? 'Chọn “Tất cả” để xem những lỗi đã ghi nhận.'
+                          : 'Hãy đổi dạng bài hoặc khoảng thời gian.',
                       style: TextStyle(color: colors.onSurfaceVariant),
                       textAlign: TextAlign.center,
                     ),
@@ -278,13 +320,16 @@ class _PracticeHistoryScreenState extends ConsumerState<PracticeHistoryScreen> {
                         ),
                       ),
                       icon: const Icon(Icons.play_arrow),
-                      label: const Text('Mở bài luyện tập'),
+                      label: Text(
+                        unsupported ? 'Xem các dạng bài' : 'Mở bài luyện tập',
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                     const SizedBox(height: 4),
                   ],
                 ),
               ],
-              if (allAttempts.isEmpty) ...[
+              if (canSummarize && allAttempts.isEmpty) ...[
                 const SizedBox(height: 14),
                 Container(
                   decoration: BoxDecoration(
@@ -324,10 +369,10 @@ class _PracticeHistoryScreenState extends ConsumerState<PracticeHistoryScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      'Dữ liệu mẫu thiết kế, không phải hồ sơ của bạn',
+                                      'Ví dụ minh họa không tính vào số lượt làm bài.',
                                       style: Theme.of(context)
                                           .textTheme
-                                          .bodySmall
+                                          .labelMedium
                                           ?.copyWith(
                                             color: colors.onSurfaceVariant,
                                           ),
@@ -359,29 +404,6 @@ class _PracticeHistoryScreenState extends ConsumerState<PracticeHistoryScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.offline_pin_outlined, color: colors.primary),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        errorsOnly
-                            ? 'Khi phát hiện câu trả lời sai trong lần làm đầu, Sổ lỗi tổng hợp lại theo mẫu để bạn ôn nhanh.'
-                            : 'Lịch sử bài làm lưu cục bộ trên máy theo tài khoản và đồng bộ khi kết nối mạng.',
-                        style: TextStyle(color: colors.onSurfaceVariant),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
@@ -452,9 +474,11 @@ class _AttemptRecordCard extends StatelessWidget {
               grammar != null
                   ? '${grammar!.level} · ${grammar!.pattern}'
                   : attempt.grammarId,
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontSize: 20,
+                height: 1.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -464,7 +488,7 @@ class _AttemptRecordCard extends StatelessWidget {
               ),
               child: Text(
                 statusLabel,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: statusFg,
                   fontWeight: FontWeight.w700,
                 ),
@@ -485,7 +509,7 @@ class _AttemptRecordCard extends StatelessWidget {
                   : 'Câu hỏi · $timeStr',
               style: Theme.of(
                 context,
-              ).textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
+              ).textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant),
             ),
             if (outcome?.isCurrentlyResolved == true && !attempt.isCorrect)
               Container(
@@ -496,7 +520,7 @@ class _AttemptRecordCard extends StatelessWidget {
                 ),
                 child: Text(
                   'Đã khắc phục',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: tones.statusLearningFg,
                     fontWeight: FontWeight.w700,
                   ),
@@ -508,7 +532,11 @@ class _AttemptRecordCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             question!.prompt,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            style: const TextStyle(
+              fontSize: 20,
+              height: 1.5,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
         if (!attempt.isSkipped && attempt.answerText.isNotEmpty) ...[
@@ -518,8 +546,8 @@ class _AttemptRecordCard extends StatelessWidget {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: attempt.isCorrect
-                  ? tones.statusMasteredBg.withValues(alpha: 0.45)
-                  : colors.errorContainer.withValues(alpha: 0.4),
+                  ? tones.statusMasteredBg
+                  : colors.errorContainer,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Column(
@@ -540,7 +568,7 @@ class _AttemptRecordCard extends StatelessWidget {
                     'Đáp án chuẩn: $acceptedDisplay',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: tones.statusLearningFg,
+                      color: colors.onErrorContainer,
                     ),
                   ),
                 ],
@@ -548,8 +576,10 @@ class _AttemptRecordCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     question!.explanationVi,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: attempt.isCorrect
+                          ? tones.statusMasteredFg
+                          : colors.onErrorContainer,
                     ),
                   ),
                 ],
@@ -597,46 +627,38 @@ class _ErrorOverviewBanner extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-              '$unresolvedCount lỗi cần ôn',
+              unresolvedCount > 0
+                  ? '$unresolvedCount lỗi cần ôn'
+                  : 'Chưa có lỗi cần ôn',
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: colors.secondaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                hasData ? 'Tổng hợp tự động' : 'Chưa có bài làm',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.onSecondaryContainer,
-                  fontWeight: FontWeight.w700,
+          ],
+        ),
+        if (hasData && (weakGroupCount > 0 || resolvedCount > 0)) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              if (weakGroupCount > 0 && unresolvedCount > 0)
+                _MiniCountBadge(
+                  icon: Icons.priority_high_rounded,
+                  label: '$weakGroupCount nhóm ưu tiên',
+                  bg: colors.errorContainer,
+                  fg: colors.onErrorContainer,
                 ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            _MiniCountBadge(
-              icon: Icons.priority_high_rounded,
-              label: '$weakGroupCount nhóm ưu tiên',
-              bg: colors.errorContainer,
-              fg: colors.onErrorContainer,
-            ),
-            _MiniCountBadge(
-              icon: Icons.check_circle_outline,
-              label: '$resolvedCount đã khắc phục',
-              bg: tones.statusLearningBg,
-              fg: tones.statusLearningFg,
-            ),
-          ],
-        ),
+              if (resolvedCount > 0)
+                _MiniCountBadge(
+                  icon: Icons.check_circle_outline,
+                  label: '$resolvedCount đã khắc phục',
+                  bg: tones.statusLearningBg,
+                  fg: tones.statusLearningFg,
+                ),
+            ],
+          ),
+        ],
       ],
     ),
   );

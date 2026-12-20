@@ -162,245 +162,93 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
     final entries = matchedEntries;
     final points = [for (final entry in entries) entry.point];
     final ai = widget.analysis;
-    final preview = widget.result;
     final text = confirmedText;
     final colors = Theme.of(context).colorScheme;
     final tones = BunlyTones.of(context);
 
-    final hasOnDeviceMatches =
-        preview != null && preview.onDeviceMatches.isNotEmpty;
-
-    final aiBadgeText = ai != null
-        ? (ai.remainingQuota != null
-              ? 'Phân tích AI · Còn ${ai.remainingQuota} lượt'
-              : 'Phân tích AI')
-        : hasOnDeviceMatches
+    final type = Theme.of(context).textTheme;
+    final caption = type.labelMedium?.copyWith(color: colors.onSurfaceVariant);
+    final source = ai == null
+        ? 'Gợi ý trên máy · Chưa qua AI cloud'
+        : ai.remainingQuota != null
+        ? 'Phân tích AI · Còn ${ai.remainingQuota} lượt'
+        : 'Phân tích AI';
+    final origin = isAiResult
         ? (widget.sourceIsOcr
-              ? 'OCR + Nhận diện trên máy'
-              : 'Nhận diện ngữ pháp trên máy')
+              ? 'Câu đã xác nhận từ OCR'
+              : 'Câu bạn đã xác nhận')
         : widget.sourceIsOcr
-        ? 'OCR trên máy · Chưa qua AI'
-        : 'Chưa qua AI/OCR';
-
-    final sourceText = ai != null
-        ? (ai.isHybridEdgeCloud
-              ? 'Nguồn: Hybrid AI — Lọc ${ai.onDeviceCandidatesCount} ứng viên trên thiết bị + xác nhận Gemini Cloud${ai.latencyMs != null ? ' (${ai.latencyMs}ms)' : ''}.'
-              : widget.sourceIsOcr
-              ? 'Nguồn: OCR trên máy + văn bản bạn đã sửa và xác nhận gửi AI.'
-              : 'Nguồn: văn bản bạn đã nhập/sửa và xác nhận gửi AI.')
-        : (widget.sourceIsOcr
-              ? 'Nguồn: OCR trên thiết bị + bộ nhận diện ngữ pháp ngoại tuyến (chưa gửi Cloud AI).'
-              : 'Nguồn: nhập tay / dán câu. Đối chiếu ngữ pháp trực tiếp trên thiết bị.');
+        ? 'OCR + Nhận diện trên máy'
+        : 'Kết quả đối chiếu cục bộ';
+    final sourceInfo = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(source, style: caption?.copyWith(fontWeight: FontWeight.w600)),
+        if (ai != null && ai.isHybridEdgeCloud)
+          Text(
+            'Máy lọc ${ai.onDeviceCandidatesCount} mẫu trước khi AI xác nhận.',
+            style: caption,
+          ),
+      ],
+    );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Ngữ pháp trong câu')),
+      appBar: AppBar(title: const Text('Kết quả')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: LearningPage(
             storageKey: 'sentence-result',
             children: [
-              LearningSection(
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.article_outlined,
-                            size: 16,
-                            color: colors.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              'CÂU BẠN ĐÃ XÁC NHẬN',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: colors.secondary,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.5,
-                                  ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isAiResult || hasOnDeviceMatches
-                              ? tones.primaryFixed
-                              : colors.surfaceContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          aiBadgeText,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: isAiResult || hasOnDeviceMatches
-                                    ? tones.onPrimaryFixed
-                                    : colors.secondary,
-                                fontWeight: isAiResult || hasOnDeviceMatches
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.secondaryContainer.withValues(alpha: 0.45),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border(
-                        bottom: BorderSide(color: colors.primary, width: 2.5),
-                      ),
-                    ),
-                    child: SelectableText.rich(
-                      TextSpan(
-                        children: _buildHighlightedTextSpans(
-                          text,
-                          colors,
-                          tones,
-                        ),
-                        style: const TextStyle(
-                          fontSize: 22,
-                          height: 1.7,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        widget.sourceIsOcr
-                            ? Icons.document_scanner_outlined
-                            : Icons.edit_outlined,
-                        size: 16,
-                        color: colors.secondary,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          sourceText,
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(color: colors.secondary),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+              Text(
+                origin,
+                style: caption?.copyWith(fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: 14),
-              if (ai != null)
-                LearningNotice(
-                  title: points.isNotEmpty
-                      ? 'Kết quả nhận diện ngữ pháp AI'
-                      : 'AI chưa khớp mẫu trong kho hiện có',
-                  icon: Icons.auto_awesome,
-                  message: points.isNotEmpty
-                      ? 'Hệ thống đã ánh xạ các điểm ngữ pháp xuất hiện trong câu về đúng cấu trúc chuẩn của Bunly.'
-                      : 'Câu có thể dùng mẫu chưa nằm trong tập được duyệt hiện tại. Bạn có thể sửa câu hoặc tìm thủ công trong Kho ngữ pháp.',
-                )
-              else
-                LearningNotice(
-                  title: 'Kết quả đối chiếu cục bộ',
-                  message: hasOnDeviceMatches
-                      ? 'Đã nhận diện cấu trúc ngữ pháp trực tiếp trên thiết bị (hoạt động 100% ngoại tuyến${preview.latencyMs != null ? ' · ${preview.latencyMs} ms' : ''}).'
-                      : 'Đối chiếu câu ví dụ và quy tắc hình thái cục bộ trên thiết bị (không cần kết nối mạng).',
+              const SizedBox(height: 8),
+              SelectableText.rich(
+                TextSpan(
+                  children: _buildHighlightedTextSpans(text, colors, tones),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    height: 1.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Icon(
-                    Icons.verified_outlined,
-                    size: 20,
-                    color: colors.primary,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Mẫu ngữ pháp trong kho',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '${points.length} mẫu',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 24),
               if (points.isEmpty)
                 LearningSection(
                   children: [
-                    Center(
-                      child: Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: colors.surfaceContainerHigh,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.search_off_outlined,
-                          size: 26,
-                          color: colors.secondary,
-                        ),
-                      ),
-                    ),
+                    const Icon(Icons.search_off_outlined, size: 32),
                     const SizedBox(height: 12),
                     Text(
-                      isAiResult
-                          ? 'Chưa nhận diện được mẫu nào trong kho Bunly.'
-                          : 'Chưa có ví dụ trùng trong kho hiện tại.',
+                      'Chưa tìm thấy mẫu trong kho',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      'Điều này không có nghĩa câu sai hoặc không chứa ngữ pháp. Bạn có thể sửa câu, chọn câu ví dụ, hoặc quay lại Tra cứu để tìm thủ công.',
-                      style: TextStyle(color: colors.onSurfaceVariant),
+                    if (!isAiResult)
+                      const Text(
+                        'Chưa có ví dụ trùng trong kho hiện tại.',
+                        textAlign: TextAlign.center,
+                      ),
+                    const Text(
+                      'Bạn có thể quay lại để sửa câu hoặc mở Tra cứu để tìm mẫu thủ công.',
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
+                    sourceInfo,
+                    const SizedBox(height: 16),
                     OutlinedButton.icon(
                       onPressed: () =>
                           Navigator.of(context).popUntil((r) => r.isFirst),
                       icon: const Icon(Icons.menu_book_outlined),
-                      label: const Text('Tìm thủ công trong Kho ngữ pháp'),
+                      label: const Text(
+                        'Về màn hình chính để tra cứu',
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ],
                 )
@@ -421,65 +269,22 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                       final isPointSaved = savedIds.contains(point.id);
                       return LearningSection(
                         children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                '${point.level} · ${point.pattern}',
-                                style: Theme.of(context).textTheme.titleLarge
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: colors.primary,
-                                    ),
+                          if (points.length > 1)
+                            Text(
+                              'Mẫu ${i + 1} / ${points.length}',
+                              style: caption,
+                            ),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              '${point.level} · ${point.pattern}',
+                              style: type.titleLarge?.copyWith(
+                                fontSize: 24,
+                                height: 1.5,
+                                fontWeight: FontWeight.w700,
+                                color: colors.primary,
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: tones.primaryFixed,
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  point.level,
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(
-                                        color: tones.onPrimaryFixed,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                ),
-                              ),
-                              if (entry.confidencePercent != null)
-                                Container(
-                                  key: ValueKey(
-                                    'ondevice-confidence-${point.id}',
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.secondaryContainer,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    entry.matchSource ==
-                                            OnDeviceMatchSource.exactExample
-                                        ? 'Ví dụ chuẩn · ${entry.confidencePercent}%'
-                                        : 'Độ khớp: ${entry.confidencePercent}%',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: colors.onSecondaryContainer,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                  ),
-                                ),
-                            ],
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Text(
@@ -487,83 +292,78 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                             style: Theme.of(context).textTheme.bodyLarge,
                           ),
                           if (validatedSpan != null) ...[
-                            const SizedBox(height: 10),
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: tones.primaryFixed.withValues(
-                                  alpha: 0.35,
-                                ),
-                                borderRadius: BorderRadius.circular(10),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Đoạn khớp trong câu: 「${validatedSpan.text}」',
+                              style: type.bodyLarge?.copyWith(
+                                color: colors.primary,
+                                fontWeight: FontWeight.w600,
                               ),
-                              child: Text(
-                                'Đoạn khớp trong câu: 「${validatedSpan.text}」',
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          Text('Công thức', style: caption),
+                          Text(
+                            point.formula,
+                            style: type.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          sourceInfo,
+                          if (entry.confidencePercent != null) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              key: ValueKey('ondevice-confidence-${point.id}'),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: colors.secondaryContainer,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Độ khớp trên máy · ${entry.confidencePercent}%',
+                                    style: type.bodyLarge?.copyWith(
+                                      color: colors.onSecondaryContainer,
                                       fontWeight: FontWeight.w700,
-                                      color: tones.onPrimaryFixed,
                                     ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Con số này cho biết mức khớp với mẫu trong kho. Đây không phải điểm bài làm.',
+                                    style: type.labelMedium?.copyWith(
+                                      color: colors.onSecondaryContainer,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                           const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: colors.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(10),
+                          FilledButton.icon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => GrammarDetailScreen(
+                                  point: point,
+                                  sourceSentence: text,
+                                ),
+                              ),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'CÔNG THỨC MẪU',
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(
-                                        color: colors.secondary,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                ),
-                                const SizedBox(height: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.surfaceContainerHighest,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    point.formula,
-                                    style: TextStyle(
-                                      color: colors.primary,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            icon: const Icon(Icons.menu_book_outlined),
+                            label: const Text(
+                              'Xem chi tiết mẫu và ví dụ',
+                              textAlign: TextAlign.center,
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              OutlinedButton.icon(
-                                onPressed: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => GrammarDetailScreen(
-                                      point: point,
-                                      sourceSentence: text,
-                                    ),
-                                  ),
-                                ),
-                                icon: const Icon(Icons.menu_book),
-                                label: const Text('Xem chi tiết mẫu và ví dụ'),
-                              ),
                               if (summary.hasValue && !summary.hasError)
-                                FilledButton.tonalIcon(
+                                OutlinedButton.icon(
                                   onPressed: learningMutation.isLoading
                                       ? null
                                       : () => ref
@@ -584,6 +384,9 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                                   ),
                                   label: Text(
                                     isPointSaved ? 'Đã lưu mẫu' : 'Lưu mẫu',
+                                    semanticsLabel: isPointSaved
+                                        ? 'Bỏ lưu mẫu ${point.pattern}'
+                                        : 'Lưu mẫu ${point.pattern}',
                                   ),
                                 ),
                               OutlinedButton.icon(
@@ -603,23 +406,28 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                       );
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 24),
                 ],
                 if (points.length > 1) ...[
                   Text(
-                    'Chọn mẫu để gắn ghi chú câu này:',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                    'Chọn mẫu để gắn ghi chú',
+                    style: type.titleMedium?.copyWith(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
                     children: [
                       for (var i = 0; i < points.length; i++)
                         ChoiceChip(
-                          label: Text(points[i].pattern),
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          label: Text(
+                            points[i].pattern,
+                            style: const TextStyle(fontSize: 20, height: 1.5),
+                          ),
                           selected: selectedNoteGrammarIndex == i,
                           onSelected: saved
                               ? null
@@ -644,7 +452,7 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                       style: TextStyle(color: colors.onErrorContainer),
                     ),
                   ),
-                FilledButton.icon(
+                OutlinedButton.icon(
                   onPressed: saved || action.isLoading ? null : saveSentence,
                   icon: Icon(
                     saved ? Icons.check_circle : Icons.bookmark_add_outlined,
@@ -658,9 +466,7 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'Ghi chú gắn với mẫu ${points[selectedNoteGrammarIndex.clamp(0, points.length - 1)].pattern}. Xem lại trong Sổ học → Ghi chú.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+                  style: caption,
                 ),
               ],
             ],

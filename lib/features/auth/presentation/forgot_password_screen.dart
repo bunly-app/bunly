@@ -72,22 +72,21 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               }
             : null);
 
+    final type = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Quên mật khẩu')),
+      appBar: AppBar(),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
               child: Container(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: colors.surfaceContainerLowest,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: tones.subtleBorder.withValues(alpha: 0.45),
-                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: tones.subtleBorder),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -97,38 +96,76 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                       child: BunlyLogoMark(size: 52, borderRadius: 14),
                     ),
                     const SizedBox(height: 14),
-                    Text(
-                      'Đặt lại mật khẩu',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Đặt lại mật khẩu',
+                        textAlign: TextAlign.center,
+                        style: type.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (widget.previewMode)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.secondaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.visibility_outlined,
+                              size: 20,
+                              color: colors.onSecondaryContainer,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Xem trước · Chỉ kiểm tra định dạng email. Không gửi thư thật.',
+                                style: type.labelMedium?.copyWith(
+                                  color: colors.onSecondaryContainer,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Text(
+                        'Nhập email đã đăng ký để yêu cầu liên kết đặt lại mật khẩu.',
+                        style: type.bodyLarge,
+                      ),
+                    const SizedBox(height: 24),
+                    ExcludeSemantics(
+                      child: Text(
+                        'Email',
+                        style: type.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      'Nhập địa chỉ email đã đăng ký. Bunly sẽ gửi liên kết đặt lại mật khẩu về hộp thư của bạn.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      'Email',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: email,
-                      enabled: !state.isLoading,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const [AutofillHints.email],
-                      onSubmitted: (_) => _submit(),
-                      decoration: const InputDecoration(
-                        hintText: 'hocvien@bunly.edu.vn',
-                        prefixIcon: Icon(Icons.mail_outline),
+                    Semantics(
+                      label: 'Email',
+                      child: TextField(
+                        controller: email,
+                        enabled: !state.isLoading,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.email],
+                        onSubmitted: (_) => _submit(),
+                        decoration: const InputDecoration(
+                          hintText: 'hocvien@bunly.edu.vn',
+                          prefixIcon: Icon(Icons.mail_outline),
+                        ),
                       ),
                     ),
                     if (errorMessage != null) ...[
@@ -139,13 +176,18 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                           color: colors.errorContainer,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text(
-                          errorMessage,
-                          style: TextStyle(color: colors.onErrorContainer),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            errorMessage,
+                            style: TextStyle(color: colors.onErrorContainer),
+                          ),
                         ),
                       ),
                     ],
-                    if (sent) ...[
+                    if (sent &&
+                        !widget.previewMode &&
+                        errorMessage == null) ...[
                       const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.all(14),
@@ -153,13 +195,18 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                           color: colors.secondaryContainer,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text(
-                          'Nếu email này đã đăng ký trong hệ thống, liên kết đặt lại mật khẩu đã được gửi. Mở liên kết trên thiết bị này để tạo mật khẩu mới.',
-                          style: TextStyle(color: colors.onSecondaryContainer),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            'Nếu email này đã đăng ký trong hệ thống, liên kết đặt lại mật khẩu đã được gửi. Mở liên kết trên thiết bị này để tạo mật khẩu mới.',
+                            style: TextStyle(
+                              color: colors.onSecondaryContainer,
+                            ),
+                          ),
                         ),
                       ),
                     ],
-                    if (previewSubmitted) ...[
+                    if (previewSubmitted && errorMessage == null) ...[
                       const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.all(14),
@@ -170,12 +217,16 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              'Đã kiểm tra email hợp lệ. Chế độ hiện tại chưa kết nối máy chủ Supabase nên chưa gửi email đặt lại thật.',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: colors.onSurfaceVariant),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                'Mô phỏng · Định dạng email hợp lệ. Không có thư nào được gửi.',
+                                style: type.bodyMedium?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 12),
                             OutlinedButton(
                               onPressed: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
@@ -186,7 +237,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                                 ),
                               ),
                               child: const Text(
-                                'Xem màn hình đặt lại mật khẩu (S04b)',
+                                'Xem bước tạo mật khẩu mới',
+                                textAlign: TextAlign.center,
                               ),
                             ),
                           ],
@@ -212,7 +264,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                             child: Text(
                               state.isLoading
                                   ? 'Đang gửi…'
+                                  : widget.previewMode
+                                  ? 'Kiểm tra email'
                                   : 'Gửi liên kết đặt lại mật khẩu',
+                              textAlign: TextAlign.center,
                             ),
                           ),
                         ],

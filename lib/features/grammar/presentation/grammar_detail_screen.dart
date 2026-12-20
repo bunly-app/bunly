@@ -55,14 +55,42 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Chi tiết ngữ pháp')),
+      // Bookmark and self-assessment share this controller at different scroll positions.
+      bottomNavigationBar: mutation.hasError
+          ? SafeArea(
+              top: false,
+              child: Semantics(
+                liveRegion: true,
+                child: Container(
+                  color: colors.errorContainer,
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    'Chưa lưu được thay đổi. Hãy thử lại.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: colors.onErrorContainer),
+                  ),
+                ),
+              ),
+            )
+          : null,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
             children: [
-              LearningSection(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      point.pattern,
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -79,7 +107,7 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                         ),
                         child: Text(
                           'Ngữ pháp ${point.level}',
-                          style: Theme.of(context).textTheme.labelSmall
+                          style: Theme.of(context).textTheme.labelMedium
                               ?.copyWith(
                                 color: colors.onPrimary,
                                 fontWeight: FontWeight.w700,
@@ -92,165 +120,164 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                         LearningStatusBadge(
                           status: summary.requireValue.statusOf(point.id),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    point.pattern,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 26,
-                      height: 1.35,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Ý NGHĨA NGỮ PHÁP',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: colors.secondary,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.6,
+                      summary.when(
+                        loading: () => const SizedBox.shrink(),
+                        error: (_, _) => const SizedBox.shrink(),
+                        data: (data) {
+                          final grammarId = point.id;
+                          final action = mutation;
+                          final isSaved = data.saved.contains(grammarId);
+                          return Tooltip(
+                            message:
+                                '${isSaved ? 'Bỏ lưu mẫu' : 'Lưu mẫu'} ${point.pattern}',
+                            child: OutlinedButton.icon(
+                              onPressed: action.isLoading
+                                  ? null
+                                  : () => ref
+                                        .read(
+                                          learningControllerProvider.notifier,
+                                        )
+                                        .perform(
+                                          (u) =>
+                                              u.setSaved(grammarId, !isSaved),
+                                        ),
+                              icon: Icon(
+                                isSaved
+                                    ? Icons.bookmark
+                                    : Icons.bookmark_border,
                               ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${point.level} · ${point.meaning}',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (widget.sourceSentence != null) ...[
-                LearningNotice(
-                  title: 'Câu bạn đã xác nhận',
-                  icon: Icons.push_pin_outlined,
-                  color: colors.secondaryContainer,
-                  accentColor: colors.onSecondaryContainer,
-                  message: widget.sourceSentence!,
-                ),
-                const SizedBox(height: 16),
-              ],
-              LearningSection(
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.auto_stories_outlined,
-                        size: 20,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Công thức cấu trúc',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
+                              label: Text(isSaved ? 'Bỏ lưu mẫu' : 'Lưu mẫu'),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      point.formula,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.primary,
-                      ),
+                  Text(
+                    point.meaning,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                  const SizedBox(height: 24),
+                  if (widget.sourceSentence != null) ...[
+                    LearningSection(
+                      color: colors.secondaryContainer,
                       children: [
                         Text(
-                          'Cách dùng',
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          'Câu bạn đã xác nhận',
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: colors.onSecondaryContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         Text(
-                          point.usage,
-                          style: TextStyle(color: colors.onSurfaceVariant),
+                          widget.sourceSentence!,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                height: 1.5,
+                                color: colors.onSecondaryContainer,
+                              ),
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              LearningSection(
-                children: [
-                  Row(
+                    const SizedBox(height: 24),
+                  ],
+                  LearningSection(
                     children: [
-                      Icon(
-                        Icons.record_voice_over_outlined,
-                        size: 20,
-                        color: colors.primary,
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.auto_stories_outlined,
+                            size: 20,
+                            color: colors.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Công thức cấu trúc',
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Ví dụ minh họa (${point.examples.length})',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                      const SizedBox(height: 12),
+                      Text(
+                        point.formula,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          height: 1.5,
+                          fontWeight: FontWeight.w600,
+                          color: colors.primary,
                         ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Cách dùng',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        point.usage,
+                        style: TextStyle(color: colors.onSurfaceVariant),
                       ),
                     ],
                   ),
-                  if (point.examples.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 12),
-                      child: Text('Mẫu này chưa có ví dụ trong kho đã tải.'),
+                  const SizedBox(height: 24),
+                  LearningSection(
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.record_voice_over_outlined,
+                            size: 20,
+                            color: colors.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Ví dụ minh họa (${point.examples.length})',
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (point.examples.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 12),
+                          child: Text(
+                            'Mẫu này chưa có ví dụ trong kho đã tải.',
+                          ),
+                        ),
+                      for (final example in point.examples) ...[
+                        const SizedBox(height: 12),
+                        GrammarExamplePanel(example: example),
+                      ],
+                    ],
+                  ),
+                  if (hasCuratedPractice || point.pattern == '〜たことがある') ...[
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              PracticeSetupScreen(initialGrammarId: point.id),
+                        ),
+                      ),
+                      icon: const Icon(Icons.fitness_center),
+                      label: const Text('Luyện tập mẫu này'),
                     ),
-                  for (final example in point.examples) ...[
-                    const SizedBox(height: 12),
-                    GrammarExamplePanel(example: example),
                   ],
+                  const SizedBox(height: 24),
+                  LearningControls(grammarId: point.id),
                 ],
               ),
-              const SizedBox(height: 16),
-              LearningControls(grammarId: point.id),
-              if (hasCuratedPractice || point.pattern == '〜たことがある') ...[
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          PracticeSetupScreen(initialGrammarId: point.id),
-                    ),
-                  ),
-                  icon: const Icon(Icons.fitness_center),
-                  label: const Text('Luyện tập mẫu này'),
-                ),
-              ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 24),
               LearningSection(
                 children: [
                   Row(
@@ -270,12 +297,12 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Text(
-                    'Ghi chú lưu ngay trên thiết bị. Ở chế độ kết nối, hệ thống tự động đồng bộ khi có mạng.',
+                    'Ghi chú được lưu trên thiết bị. Ở chế độ kết nối, ứng dụng đồng bộ khi có mạng.',
                     style: TextStyle(color: colors.onSurfaceVariant),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   TextField(
                     enabled: !save.isLoading,
                     controller: content,
@@ -294,11 +321,14 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                         color: colors.errorContainer,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Text(
-                        save.error is FormatException
-                            ? (save.error as FormatException).message
-                            : 'Chưa lưu được ghi chú. Hãy thử lại.',
-                        style: TextStyle(color: colors.onErrorContainer),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          save.error is FormatException
+                              ? (save.error as FormatException).message
+                              : 'Chưa lưu được ghi chú. Nội dung bạn nhập vẫn còn trong ô soạn.',
+                          style: TextStyle(color: colors.onErrorContainer),
+                        ),
                       ),
                     ),
                   ],
@@ -328,12 +358,17 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                     child: Text(
                       save.isLoading
                           ? 'Đang lưu…'
+                          : save.hasError && save.error is! FormatException
+                          ? 'Thử lưu lại'
                           : editingId == null
                           ? 'Lưu ghi chú'
                           : 'Lưu chỉnh sửa',
                     ),
                   ),
-                  if (noteMessage != null) ...[
+                  if (noteMessage != null &&
+                      !save.isLoading &&
+                      !save.hasError &&
+                      editingId == null) ...[
                     const SizedBox(height: 10),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -353,11 +388,14 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              noteMessage!,
-                              style: TextStyle(
-                                color: colors.onSecondaryContainer,
-                                fontWeight: FontWeight.w600,
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                noteMessage!,
+                                style: TextStyle(
+                                  color: colors.onSecondaryContainer,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
@@ -382,21 +420,14 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                     data: (items) => Column(
                       children: [
                         for (final note in items)
-                          Container(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            decoration: BoxDecoration(
-                              color: colors.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: tones.subtleBorder.withValues(
-                                  alpha: 0.35,
-                                ),
-                              ),
-                            ),
-                            child: ListTile(
-                              title: Text(note.content),
-                              trailing: Wrap(
-                                spacing: 2,
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Divider(height: 24, color: tones.subtleBorder),
+                              Text(note.content),
+                              Wrap(
+                                alignment: WrapAlignment.end,
+                                spacing: 8,
                                 children: [
                                   IconButton(
                                     tooltip: 'Sửa ghi chú',
@@ -469,12 +500,20 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                                   ),
                                 ],
                               ),
-                            ),
+                            ],
                           ),
                       ],
                     ),
-                    loading: () => const LinearProgressIndicator(),
-                    error: (_, _) => const Text('Chưa đọc được ghi chú.'),
+                    loading: () => const LinearProgressIndicator(
+                      semanticsLabel: 'Đang tải ghi chú',
+                    ),
+                    error: (_, _) => Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        'Chưa tải được danh sách ghi chú. Mở lại mẫu này để thử tải lại.',
+                        style: TextStyle(color: colors.error),
+                      ),
+                    ),
                   ),
                 ],
               ),
