@@ -238,8 +238,85 @@ void main() {
           (await downloaded.watchSummary().first).saved,
           isNot(contains(grammarId)),
         );
+        // Exercise recovery after a real commit with no local ACK. Reopen
+        // the first device before retrying the exact queued request.
+        final recoveryId = const Uuid().v4();
+        Note draft(String content) => Note(
+          id: recoveryId,
+          grammarId: grammarId,
+          content: content,
+          updatedAt: DateTime.now().toUtc(),
+        );
+        await reopened.saveNote(draft('before restart'));
+        final head = await db.select(db.syncOutbox).getSingle();
+        final committed = await remote.push(PersonalMutation.fromOutbox(head));
+        expect(committed.status, PersonalStatus.applied);
+        sync.stop();
+        await db.close();
+        db = AppDatabase(NativeDatabase(file));
+        final restored = LocalLearningRepository(
+          db,
+          namespace: config.namespace,
+          ownerId: owner,
+          queueRemote: true,
+        );
+        final recoveredSync = LearningSync(
+          db,
+          remote,
+          namespace: config.namespace,
+          ownerId: owner,
+        );
+        expect(
+          (await db.select(db.syncOutbox).getSingle()).operationId,
+          head.operationId,
+        );
+        await recoveredSync.run();
+        expect(await db.select(db.syncOutbox).get(), isEmpty);
+        expect(
+          (await remote.fetch(
+            'notes',
+            owner,
+            recordId: recoveryId,
+          )).single.revision,
+          1,
+        );
+        await secondSync.run();
+
+        // Device 2 edits offline. Device 1 deletes. Only the explicit copy
+        // can cross the deletion boundary and both caches must converge.
+        await downloaded.saveNote(draft('kept separately'));
+        await restored.deleteNote(recoveryId);
+        await recoveredSync.run();
+        await secondSync.run();
+        final deletedConflict =
+            (await downloaded.watchNoteConflicts().first).single;
+        expect(deletedConflict.remoteDeleted, isTrue);
+        expect(deletedConflict.remoteRevision, 2);
+        await downloaded.resolveNoteConflict(
+          recoveryId,
+          keepLocal: true,
+          expected: deletedConflict,
+        );
+        final copy = (await downloaded.watchNotes(grammarId).first).single;
+        expect(copy.id, isNot(recoveryId));
+        await secondSync.run();
+        await recoveredSync.run();
+        final visible = (await restored.watchNotes(grammarId).first).single;
+        expect(visible.id, copy.id);
+        expect(visible.content, 'kept separately');
+        expect(
+          (await remote.fetch(
+            'notes',
+            owner,
+            recordId: recoveryId,
+          )).single.deletedAt,
+          isNotNull,
+        );
+        expect(await b.from('notes').select().eq('id', copy.id), isEmpty);
+        expect(await db.select(db.syncOutbox).get(), isEmpty);
+        expect(await second.select(second.syncOutbox).get(), isEmpty);
         await a.auth.signOut();
-        await expectLater(sync.run(), throwsStateError);
+        await expectLater(recoveredSync.run(), throwsStateError);
       } finally {
         await second?.close();
         await otherRemote?.dispose();
