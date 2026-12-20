@@ -4,6 +4,7 @@ const _cream = Color(0xFFFFF7DD);
 const _mint = Color(0xFFB4DEBD);
 const _teal = Color(0xFF91C4C3);
 const _blue = Color(0xFF80A1BA);
+const _filledButtonBackground = Color(0xFFE4EEEA);
 const _ink = Color(0xFF111E16);
 
 @immutable
@@ -256,7 +257,7 @@ ThemeData bunlyTheme(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style:
           FilledButton.styleFrom(
-            backgroundColor: _blue,
+            backgroundColor: _filledButtonBackground,
             foregroundColor: _ink,
             disabledBackgroundColor: colors.surfaceContainerHighest,
             disabledForegroundColor: colors.onSurfaceVariant,
