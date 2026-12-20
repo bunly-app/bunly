@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:bunly/app/bunly_app.dart';
 import 'package:bunly/app/bunly_theme.dart';
+import 'package:bunly/app/config.dart';
 import 'package:bunly/app/providers.dart';
+import 'package:bunly/core/database/app_database.dart';
 import 'package:bunly/features/analysis/domain/sentence_preview.dart';
 import 'package:bunly/features/analysis/presentation/sentence_result_screen.dart';
 import 'package:bunly/features/analysis/presentation/sentence_review_screen.dart';
@@ -12,6 +14,7 @@ import 'package:bunly/features/grammar/domain/grammar_catalog.dart';
 import 'package:bunly/features/grammar/domain/grammar_point.dart';
 import 'package:bunly/features/grammar/domain/grammar_repository.dart';
 import 'package:bunly/features/grammar/presentation/grammar_detail_screen.dart';
+import 'package:bunly/features/learning/data/local_learning_repository.dart';
 import 'package:bunly/features/learning/domain/note.dart';
 import 'package:bunly/features/learning/domain/personal_repository.dart';
 import 'package:bunly/features/learning/presentation/notebook_screen.dart';
@@ -22,6 +25,7 @@ import 'package:bunly/features/practice/domain/demo_practice.dart';
 import 'package:bunly/features/practice/presentation/practice_history_screen.dart';
 import 'package:bunly/features/practice/presentation/practice_screen.dart';
 import 'package:bunly/features/practice/presentation/writing_practice_screen.dart';
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -324,6 +328,103 @@ void main() {
       await closeLearning(learning);
     },
   );
+
+  for (final connected in [false, true]) {
+    testWidgets(
+      connected
+          ? 'S13 conflict simulation stays hidden and preserves pending writes in connected mode'
+          : 'S13 conflict simulation works once in debug demo',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(420, 1600);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final db = AppDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        final config = AppConfig(connected: connected);
+        final repo = LocalLearningRepository(
+          db,
+          namespace: config.namespace,
+          ownerId: 'A',
+          queueRemote: connected,
+        );
+        final note = Note(
+          id: 'n',
+          grammarId: 'g',
+          content: 'Ghi chú thử',
+          updatedAt: DateTime.utc(2026),
+        );
+        await repo.saveNote(note);
+        final before = await db.select(db.syncOutbox).get();
+        expect(before, hasLength(connected ? 1 : 0));
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              configProvider.overrideWithValue(config),
+              databaseProvider.overrideWithValue(db),
+              userProvider.overrideWith(
+                (ref) => Stream.value(const AppUser('A', 'a@example.test')),
+              ),
+              learningRepositoryProvider.overrideWithValue(repo),
+              grammarRepositoryProvider.overrideWithValue(WidgetGrammar()),
+            ],
+            child: MaterialApp(
+              theme: bunlyTheme(Brightness.light),
+              home: Scaffold(body: NotebookScreen(onBrowse: () {})),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        Future<void> openNotes() async {
+          await tester.tap(find.text('Ghi chú (1)'));
+          await tester.pumpAndSettle();
+          expect(find.text(note.content), findsOneWidget);
+        }
+
+        final control = find.byKey(const ValueKey('simulate-conflict-n'));
+        final label = find.bySemanticsLabel(
+          RegExp('Mô phỏng xung đột đồng bộ'),
+        );
+        final card = find.byKey(const ValueKey('conflict-card-n'));
+        await openNotes();
+        if (connected) {
+          expect(before.single.conflictPayload, isNull);
+          expect(control, findsNothing);
+          expect(label, findsNothing);
+          expect(await db.select(db.syncOutbox).get(), equals(before));
+          await tester.tap(find.text('Mẫu đã lưu (0)'));
+          await tester.pumpAndSettle();
+          await openNotes();
+          expect(card, findsNothing);
+          expect(await db.select(db.syncOutbox).get(), equals(before));
+        } else {
+          expect(control, findsOneWidget);
+          expect(label, findsOneWidget);
+          await tester.tap(control);
+          await tester.pumpAndSettle();
+          expect(card, findsOneWidget);
+          expect(
+            find.descendant(of: card, matching: find.text(note.content)),
+            findsOneWidget,
+          );
+          expect(
+            find.text(
+              '${note.content}\n[Bản cập nhật từ thiết bị thứ 2 trên Cloud]',
+            ),
+            findsOneWidget,
+          );
+          expect(find.text('Đang xung đột'), findsOneWidget);
+        }
+        expect(control, findsNothing);
+        expect(label, findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      },
+    );
+  }
 
   for (final config in [
     (const Size(320, 640), 2.0, Brightness.light),

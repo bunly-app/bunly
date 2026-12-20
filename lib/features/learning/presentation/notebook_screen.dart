@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -501,8 +502,8 @@ class NotebookNote extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
     final repo = ref.watch(learningRepositoryProvider);
-    final conflicts =
-        ref.watch(noteConflictsProvider).valueOrNull ?? const <NoteConflict>[];
+    final conflictState = ref.watch(noteConflictsProvider);
+    final conflicts = conflictState.valueOrNull ?? const <NoteConflict>[];
     final isConflicted = conflicts.any((c) => c.noteId == note.id);
     GrammarPoint? point;
     for (final item in points) {
@@ -584,7 +585,12 @@ class NotebookNote extends ConsumerWidget {
                 'Ghi chú vẫn được giữ trên máy. Tải lại kho để mở mẫu liên quan.',
                 style: TextStyle(color: colors.onSurfaceVariant),
               ),
-            if (repo is LocalLearningRepository && !isConflicted)
+            if (kDebugMode &&
+                !ref.watch(configProvider).connected &&
+                repo is LocalLearningRepository &&
+                conflictState.asData != null &&
+                !conflictState.isLoading &&
+                !isConflicted)
               TextButton.icon(
                 key: ValueKey('simulate-conflict-${note.id}'),
                 onPressed: () async {
