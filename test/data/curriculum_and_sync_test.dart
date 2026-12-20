@@ -238,6 +238,11 @@ void main() {
       expect(find.text('Đồng bộ'), findsNothing);
       expect(tester.getSize(find.byType(SyncBanner)), Size.zero);
 
+      pendingController.addError(StateError('read failed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa đọc được hàng đợi đồng bộ.'), findsOneWidget);
+      expect(find.text('Chưa đồng bộ được. Chạm để thử lại.'), findsNothing);
+
       // Simulate new outbox write -> triggers debounced auto-sync automatically.
       pendingController.add(1);
       await tester.pump(const Duration(milliseconds: 400));

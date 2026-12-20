@@ -4,6 +4,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../data/learning_sync.dart';
+
+// Keep practice independent of personal records held for reconciliation.
+Future<bool> syncLearningData(WidgetRef ref) async {
+  final learning = ref.read(learningSyncProvider);
+  final practice = ref.read(practiceSyncProvider);
+  var needsReview = false;
+  try {
+    await learning?.run();
+  } on SyncReviewRequired {
+    needsReview = true;
+  }
+  if (ref.context.mounted &&
+      practice != null &&
+      identical(practice, ref.read(practiceSyncProvider))) {
+    await practice.run();
+    if (ref.context.mounted) ref.invalidate(cachedQuestionsProvider);
+  }
+  if (ref.context.mounted) ref.invalidate(analysisQuotaProvider);
+  return needsReview;
+}
 
 class SyncBanner extends ConsumerStatefulWidget {
   const SyncBanner({super.key});
@@ -17,6 +38,7 @@ class _SyncBannerState extends ConsumerState<SyncBanner>
   Timer? _debounceTimer;
   bool loading = false;
   bool failed = false;
+  bool needsReview = false;
   bool _rerunRequested = false;
 
   @override
@@ -71,18 +93,8 @@ class _SyncBannerState extends ConsumerState<SyncBanner>
     });
     var hadError = false;
     try {
-      if (learningSync != null) {
-        await learningSync.run();
-      }
-      if (practiceSync != null) {
-        await practiceSync.run();
-        if (mounted) {
-          ref.invalidate(cachedQuestionsProvider);
-        }
-      }
-      if (mounted) {
-        ref.invalidate(analysisQuotaProvider);
-      }
+      final review = await syncLearningData(ref);
+      if (mounted) needsReview = review;
     } catch (_) {
       hadError = true;
       if (mounted) {
@@ -115,7 +127,9 @@ class _SyncBannerState extends ConsumerState<SyncBanner>
     final conflicts = conflictState.valueOrNull ?? const [];
     final hasConflict = conflicts.isNotEmpty;
     final count = pending.asData?.value;
-    final hasError = pending.hasError || conflictState.hasError || failed;
+    final review = needsReview && count != null && count > 0;
+    final hasError =
+        pending.hasError || conflictState.hasError || failed || review;
     if (!loading &&
         !hasError &&
         !hasConflict &&
@@ -133,6 +147,8 @@ class _SyncBannerState extends ConsumerState<SyncBanner>
       if (hasConflict) 'Có ${conflicts.length} xung đột ghi chú trong Sổ học',
       if (loading) 'Đang tự đồng bộ…',
       if (failed) 'Chưa đồng bộ được. Chạm để thử lại.',
+      if (review && !loading)
+        'Một số thay đổi cần đối chiếu. Dữ liệu vẫn được giữ trên máy.',
       if (pending.hasError)
         'Chưa đọc được hàng đợi đồng bộ.'
       else if (count != null && count > 0 && !loading)
@@ -156,7 +172,15 @@ class _SyncBannerState extends ConsumerState<SyncBanner>
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
-            onTap: loading ? null : run,
+            onTap: loading
+                ? null
+                : () {
+                    if (pending.hasError) ref.invalidate(pendingSyncProvider);
+                    if (conflictState.hasError) {
+                      ref.invalidate(noteConflictsProvider);
+                    }
+                    run();
+                  },
             child: SingleChildScrollView(
               primary: false,
               child: Container(

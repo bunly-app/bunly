@@ -194,6 +194,12 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                     ? 'Đang kiểm tra đồng bộ…'
                     : pending.requireValue > 0
                     ? 'Đang chờ đồng bộ (${pending.requireValue})'
+                    : conflictState.hasError
+                    ? 'Chưa đọc được xung đột'
+                    : conflictState.isLoading
+                    ? 'Đang kiểm tra xung đột…'
+                    : conflicts.isNotEmpty
+                    ? 'Cần xử lý xung đột (${conflicts.length})'
                     : 'Không có mục chờ',
                 colors: colors,
               ),

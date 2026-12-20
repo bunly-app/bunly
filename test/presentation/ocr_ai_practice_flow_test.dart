@@ -477,7 +477,7 @@ void main() {
             grammarId: 'g1',
             stage: 0,
             dueAt: DateTime.now().toUtc().subtract(const Duration(hours: 2)),
-            isTentative: true,
+            isTentative: false,
             updatedAt: DateTime.now().toUtc().subtract(const Duration(days: 1)),
           ),
         ],
@@ -507,6 +507,8 @@ void main() {
 
       // TodayScreen highlights SRS due queue separately from self-assessment status.
       expect(find.text('1 mẫu đến hạn ôn (SRS)'), findsOneWidget);
+      expect(find.text('Lịch ôn trên thiết bị'), findsOneWidget);
+      expect(find.textContaining('máy chủ xác nhận'), findsNothing);
       final todayScroll = find
           .descendant(
             of: find.byKey(const PageStorageKey('today')),

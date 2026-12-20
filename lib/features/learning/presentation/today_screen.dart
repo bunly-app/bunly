@@ -107,7 +107,9 @@ class TodayScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    anyDueTentative
+                    !config.connected
+                        ? 'Lịch ôn trên thiết bị'
+                        : anyDueTentative
                         ? 'Lịch tạm tính trên máy, chờ máy chủ xác nhận.'
                         : 'Máy chủ đã xác nhận lịch ôn.',
                     style: TextStyle(color: colors.onSurfaceVariant),

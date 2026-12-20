@@ -8,6 +8,7 @@ import '../../auth/presentation/reset_password_screen.dart';
 import '../../settings/domain/app_settings_repository.dart';
 import '../domain/personal_repository.dart';
 import 'learning_widgets.dart';
+import 'sync_banner.dart' show syncLearningData;
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -31,31 +32,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (learningSync == null && practiceSync == null) return;
     setState(() => _syncing = true);
     try {
-      if (learningSync != null) {
-        await learningSync.run();
-      }
-      if (practiceSync != null) {
-        await practiceSync.run();
-        if (mounted) {
-          ref.invalidate(cachedQuestionsProvider);
-        }
-      }
+      final review = await syncLearningData(ref);
       if (mounted) {
-        ref.invalidate(analysisQuotaProvider);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Đã chạy đồng bộ. Xem trạng thái ghi chú trong Sổ học.',
-            ),
-          ),
-        );
+        final conflicts = ref.read(noteConflictsProvider).asData?.value;
+        final message = review
+            ? 'Có thay đổi cần đối chiếu. Dữ liệu vẫn được giữ trên máy.'
+            : conflicts != null && conflicts.isNotEmpty
+            ? 'Còn ${conflicts.length} xung đột ghi chú trong Sổ học.'
+            : 'Đã chạy đồng bộ. Xem trạng thái ghi chú trong Sổ học.';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Chưa đồng bộ được. Hãy kiểm tra mạng.'),
-          ),
+          const SnackBar(content: Text('Chưa đồng bộ được. Hãy thử lại.')),
         );
       }
     } finally {
@@ -81,6 +73,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final pendingSync = connected
         ? ref.watch(pendingSyncProvider)
         : const AsyncData(0);
+    final conflictState = connected ? ref.watch(noteConflictsProvider) : null;
+    final conflicts = conflictState?.asData?.value.length ?? 0;
     final themePref = ref.watch(themeControllerProvider);
     final colors = Theme.of(context).colorScheme;
     final type = Theme.of(context).textTheme;
@@ -414,6 +408,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ? 'Đang kiểm tra hàng đợi…'
                               : pendingSync.requireValue > 0
                               ? 'Đang chờ đồng bộ (${pendingSync.requireValue})'
+                              : conflictState?.hasError == true
+                              ? 'Chưa đọc được trạng thái xung đột'
+                              : conflictState?.isLoading == true
+                              ? 'Đang kiểm tra xung đột…'
+                              : conflicts > 0
+                              ? 'Cần xử lý xung đột'
                               : 'Không có mục chờ',
                           style: Theme.of(context).textTheme.labelMedium
                               ?.copyWith(
@@ -423,12 +423,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 fontWeight: FontWeight.w700,
                               ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Xem xung đột ghi chú trong Sổ học.',
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(color: colors.onSurfaceVariant),
-                        ),
+                        if (conflicts > 0) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Có $conflicts xung đột ghi chú trong Sổ học.',
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                       ] else ...[
                         const SizedBox(height: 8),

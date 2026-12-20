@@ -11,13 +11,14 @@ import 'package:bunly/features/learning/domain/note.dart';
 import 'package:bunly/features/learning/domain/personal_repository.dart';
 import 'package:bunly/features/learning/presentation/notebook_screen.dart';
 import 'package:bunly/features/learning/presentation/sync_banner.dart';
+import 'package:bunly/features/learning/presentation/profile_screen.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../data/learning_sync_test.dart' show ControlledRemote;
 import '../support/fake_practice_storage.dart';
-import 'app_test.dart' show WidgetGrammar, WidgetLearning;
+import 'app_test.dart' show WidgetGrammar, WidgetLearning, SessionAuth;
 
 class PersonalFake extends WidgetLearning {
   UserProfile profile = const UserProfile();
@@ -151,12 +152,16 @@ void main() {
       tester.view.physicalSize = const Size(450, 2200);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = SessionAuth();
+      addTearDown(auth.controller.close);
+      addTearDown(auth.recoveryController.close);
       if (two) await seedConflict(sync, 'm');
       await seedConflict(sync, 'n');
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             configProvider.overrideWithValue(_config),
+            authRepositoryProvider.overrideWithValue(auth),
             databaseProvider.overrideWithValue(db),
             userProvider.overrideWith((ref) async* {
               yield const AppUser('A', 'a@example.test');
@@ -217,6 +222,41 @@ void main() {
         expect(local, findsNothing);
         expect(other, findsOneWidget);
         expect(remote.rows['notes']!['n']!['content'], 'local n');
+      },
+    );
+
+    conflictTest(
+      'zero pending still shows conflicts on notebook, banner and profile',
+      (tester) async {
+        await showNotebook(tester, banner: true);
+        expect(find.text('Cần xử lý xung đột (1)'), findsOneWidget);
+        expect(find.text('Không có mục chờ'), findsNothing);
+        expect(
+          find.textContaining('1 xung đột ghi chú'),
+          findsAtLeastNWidgets(2),
+        );
+        final navigator = Navigator.of(
+          tester.element(find.byType(NotebookScreen)),
+        );
+        unawaited(
+          navigator.push(
+            MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Cần xử lý xung đột'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Không có mục chờ'), findsNothing);
+        expect(
+          find.text('Có 1 xung đột ghi chú trong Sổ học.'),
+          findsOneWidget,
+        );
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Cần xử lý xung đột (1)'), findsOneWidget);
       },
     );
 

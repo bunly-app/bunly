@@ -275,6 +275,11 @@ class SupabaseLearningRemote implements LearningRemote {
   }
 }
 
+/// Independent records were processed but some requests need reconciliation.
+class SyncReviewRequired extends StateError {
+  SyncReviewRequired() : super('Có dữ liệu chờ cần đối chiếu.');
+}
+
 /// Sync personal records only. Practice attempts have their own worker.
 class LearningSync {
   LearningSync(
@@ -445,7 +450,7 @@ class LearningSync {
       _requireSession();
       await _pull(table, rows);
     }
-    if (needsReview) throw StateError('Có dữ liệu chờ cần đối chiếu.');
+    if (needsReview) throw SyncReviewRequired();
   }
 
   // Freeze the request before I/O. A crash after this transaction means the
