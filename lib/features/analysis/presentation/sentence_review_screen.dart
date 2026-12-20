@@ -24,6 +24,8 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
   static const _uuid = Uuid();
   late final TextEditingController text;
   final focus = FocusNode();
+  final _pageScroll = ScrollController();
+  final _inputAnchor = GlobalKey();
   late final AnalysisRequestSession _requestSession;
 
   String? _ownerId;
@@ -68,6 +70,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
   void dispose() {
     text.dispose();
     focus.dispose();
+    _pageScroll.dispose();
     super.dispose();
   }
 
@@ -88,6 +91,39 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
     lastSpeechDraft = null;
     error = null;
     ocrWarning = null;
+  }
+
+  void _chooseSample(String sample) {
+    setState(() {
+      text.value = TextEditingValue(
+        text: sample,
+        selection: TextSelection.collapsed(offset: sample.length),
+      );
+      ocrApplied = false;
+      voiceApplied = false;
+      lastOcrDraft = null;
+      lastSpeechDraft = null;
+      error = null;
+      ocrWarning = null;
+    });
+    // The first section can have been evicted from the lazy list.
+    if (_inputAnchor.currentContext == null && _pageScroll.hasClients) {
+      _pageScroll.jumpTo(_pageScroll.position.minScrollExtent);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final target = _inputAnchor.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(
+          target,
+          alignment: .18,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 230),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   void insert(String value) {
@@ -478,6 +514,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
           constraints: const BoxConstraints(maxWidth: 640),
           child: LearningPage(
             storageKey: 'sentence-review',
+            controller: _pageScroll,
             children: [
               LearningSection(
                 children: [
@@ -585,21 +622,24 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  TextField(
-                    key: const ValueKey('sentence-input'),
-                    controller: text,
-                    focusNode: focus,
-                    enabled: !busy,
-                    minLines: 3,
-                    maxLines: 7,
-                    style: const TextStyle(fontSize: 20, height: 1.5),
-                    decoration: const InputDecoration(
-                      hintText: 'Câu tiếng Nhật…',
-                      counterText: '',
+                  SizedBox(
+                    key: _inputAnchor,
+                    child: TextField(
+                      key: const ValueKey('sentence-input'),
+                      controller: text,
+                      focusNode: focus,
+                      enabled: !busy,
+                      minLines: 3,
+                      maxLines: 7,
+                      style: const TextStyle(fontSize: 20, height: 1.5),
+                      decoration: const InputDecoration(
+                        hintText: 'Câu tiếng Nhật…',
+                        counterText: '',
+                      ),
+                      onChanged: (_) => setState(() {
+                        error = null;
+                      }),
                     ),
-                    onChanged: (_) => setState(() {
-                      error = null;
-                    }),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -808,18 +848,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                             size: 20,
                             color: colors.primary,
                           ),
-                          onTap: busy
-                              ? null
-                              : () => setState(() {
-                                  text.text = sample;
-                                  text.selection = TextSelection.collapsed(
-                                    offset: text.text.length,
-                                  );
-                                  ocrApplied = false;
-                                  lastOcrDraft = null;
-                                  error = null;
-                                  ocrWarning = null;
-                                }),
+                          onTap: busy ? null : () => _chooseSample(sample),
                         ),
                       ),
                 ],

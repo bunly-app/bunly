@@ -5,6 +5,7 @@ import 'package:bunly/app/config.dart';
 import 'package:bunly/app/providers.dart';
 import 'package:bunly/core/database/app_database.dart';
 import 'package:bunly/features/auth/domain/auth_repository.dart';
+import 'package:bunly/features/grammar/presentation/grammar_detail_screen.dart';
 import 'package:bunly/features/learning/data/learning_sync.dart';
 import 'package:bunly/features/learning/data/local_learning_repository.dart';
 import 'package:bunly/features/learning/domain/note.dart';
@@ -86,6 +87,76 @@ class _DelayedLearning extends LocalLearningRepository {
 const _config = AppConfig(connected: true);
 
 void main() {
+  for (final editing in [false, true]) {
+    testWidgets(
+      'retry reads only the open grammar and preserves the draft, editing=$editing',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(440, 2400);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final repo = PersonalFake();
+        final practice = FakePracticeStorageRepository();
+        final notes = StreamController<List<Note>>.broadcast();
+        final grammar = WidgetGrammar();
+        final point = (await grammar.load()).points.first;
+        final saved = Note(
+          id: 'existing',
+          grammarId: point.id,
+          content: 'original',
+          updatedAt: DateTime.utc(2026),
+        );
+        if (editing) repo.notes.add(saved);
+        final reads = <String>[];
+        addTearDown(notes.close);
+        addTearDown(practice.dispose);
+        addTearDown(repo.changes.close);
+        addTearDown(repo.summaryChanges.close);
+        addTearDown(repo.profileChanges.close);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              learningRepositoryProvider.overrideWithValue(repo),
+              grammarRepositoryProvider.overrideWithValue(grammar),
+              practiceStorageRepositoryProvider.overrideWithValue(practice),
+              notesProvider.overrideWith((ref, id) {
+                reads.add(id);
+                return reads.length == 1 ? notes.stream : repo.watchNotes(id);
+              }),
+            ],
+            child: MaterialApp(
+              theme: bunlyTheme(Brightness.light),
+              home: GrammarDetailScreen(point: point),
+            ),
+          ),
+        );
+        notes.add(List.of(repo.notes));
+        await tester.pumpAndSettle();
+        if (editing) {
+          await tester.tap(find.byTooltip('Sửa ghi chú'));
+          await tester.pumpAndSettle();
+        }
+        final field = find.byType(TextField);
+        await tester.enterText(field, 'bản nháp');
+        notes.addError(StateError('read failed'));
+        await tester.pumpAndSettle();
+        expect(find.text('Chưa tải được danh sách ghi chú.'), findsOneWidget);
+        expect(find.textContaining('Chưa lưu được ghi chú'), findsNothing);
+        await tester.tap(find.text('Thử tải lại'));
+        await tester.pumpAndSettle();
+        expect(reads, [point.id, point.id]);
+        expect(find.text('Thử tải lại'), findsNothing);
+        expect(tester.widget<TextField>(field).controller!.text, 'bản nháp');
+        expect(repo.notes, editing ? [saved] : isEmpty);
+        await tester.tap(find.text(editing ? 'Lưu chỉnh sửa' : 'Lưu ghi chú'));
+        await tester.pumpAndSettle();
+        expect(repo.notes.single.content, 'bản nháp');
+        if (editing) expect(repo.notes.single.id, saved.id);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   group('Notebook conflict', () {
     late AppDatabase db;
     late _DelayedLearning repo;

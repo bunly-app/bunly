@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bunly/app/bunly_app.dart';
 import 'package:bunly/app/config.dart';
+import 'package:bunly/app/bunly_theme.dart';
 import 'package:bunly/app/providers.dart';
 import 'package:bunly/features/auth/domain/auth_failure.dart';
 import 'package:bunly/features/auth/domain/auth_repository.dart';
@@ -11,6 +12,7 @@ import 'package:bunly/features/auth/presentation/reset_password_screen.dart';
 import 'package:bunly/features/learning/presentation/profile_screen.dart';
 import 'package:bunly/features/settings/domain/app_settings_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -125,6 +127,73 @@ class _MemorySettings implements AppSettingsRepository {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    for (final email in [
+      'a@b.vn',
+      'hocvien.rat.dai.dung.de.kiem.tra@bunly.example.test',
+    ]) {
+      testWidgets(
+        'email long press has a 48dp hit target in $brightness (${email.length})',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(360, 800);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final auth = _ConnectedFakeAuth();
+          addTearDown(auth.close);
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [authRepositoryProvider.overrideWithValue(auth)],
+              child: MaterialApp(
+                theme: bunlyTheme(brightness),
+                home: EmailVerificationScreen(email: email, previewMode: true),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final target = find.byType(SelectableText);
+          final rect = tester.getRect(target);
+          expect(rect.height, greaterThanOrEqualTo(48));
+          expect(rect.width, greaterThanOrEqualTo(48));
+          final semantics = tester.getSemantics(find.byType(EditableText));
+          expect(semantics.value, email);
+          expect(semantics.label, isNot(contains(email)));
+          expect(semantics.rect.height, greaterThanOrEqualTo(48));
+          final editable = tester.widget<EditableText>(
+            find.byType(EditableText),
+          );
+          await tester.longPressAt(rect.topLeft + const Offset(6, 2));
+          await tester.pumpAndSettle();
+          expect(editable.controller.selection.isCollapsed, isFalse);
+          String? copied;
+          final messenger = tester.binding.defaultBinaryMessenger;
+          messenger.setMockMethodCallHandler(SystemChannels.platform, (
+            call,
+          ) async {
+            if (call.method == 'Clipboard.setData') {
+              copied = (call.arguments as Map)['text'] as String;
+            }
+            return null;
+          });
+          addTearDown(
+            () => messenger.setMockMethodCallHandler(
+              SystemChannels.platform,
+              null,
+            ),
+          );
+          final state = tester.state<EditableTextState>(
+            find.byType(EditableText),
+          );
+          state.selectAll(SelectionChangedCause.toolbar);
+          state.copySelection(SelectionChangedCause.toolbar);
+          await tester.pumpAndSettle();
+          expect(copied, email);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
+  }
   testWidgets(
     'S01 -> S02 -> S03 confirmation flow resends and preserves email returning to S01',
     (tester) async {

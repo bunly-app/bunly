@@ -417,6 +417,7 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                   ],
                   const SizedBox(height: 14),
                   notes.when(
+                    skipLoadingOnRefresh: false,
                     data: (items) => Column(
                       children: [
                         for (final note in items)
@@ -507,12 +508,23 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                     loading: () => const LinearProgressIndicator(
                       semanticsLabel: 'Đang tải ghi chú',
                     ),
-                    error: (_, _) => Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        'Chưa tải được danh sách ghi chú. Mở lại mẫu này để thử tải lại.',
-                        style: TextStyle(color: colors.error),
-                      ),
+                    error: (_, _) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            'Chưa tải được danh sách ghi chú.',
+                            style: TextStyle(color: colors.error),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () =>
+                              ref.invalidate(notesProvider(point.id)),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Thử tải lại'),
+                        ),
+                      ],
                     ),
                   ),
                 ],
