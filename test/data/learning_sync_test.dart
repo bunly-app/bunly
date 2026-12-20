@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:bunly/core/database/app_database.dart';
 import 'package:bunly/features/learning/data/learning_sync.dart';
 import 'package:bunly/features/learning/data/local_learning_repository.dart';
@@ -255,6 +256,198 @@ void main() {
       await expectLater(sync.run(), throwsStateError);
     },
   );
+  test(
+    'disk reopen replays only the frozen head and drains an offline chain in order',
+    () async {
+      await db.close();
+      final dir = await Directory.systemTemp.createTemp('bunly-outbox-');
+      final file = File('${dir.path}/queue.sqlite');
+      void reopen() {
+        db = AppDatabase(NativeDatabase(file));
+        repository = LocalLearningRepository(
+          db,
+          namespace: 'test',
+          ownerId: 'A',
+          queueRemote: true,
+        );
+        sync = LearningSync(db, remote, namespace: 'test', ownerId: 'A');
+      }
+
+      try {
+        reopen();
+        for (final text in ['one', 'two', 'three']) {
+          await repository.saveNote(note(text));
+        }
+        await repository.deleteNote('n');
+        final initial = await db.select(db.syncOutbox).get();
+        await db.close();
+        reopen();
+        remote.failAfterCommit = true;
+        await expectLater(sync.run(), throwsA(isA<TimeoutException>()));
+        final interrupted = await db.select(db.syncOutbox).get();
+        expect(interrupted.map((row) => row.attempts), [1, 0, 0, 0]);
+        expect(remote.requests, hasLength(1));
+        await db.close();
+        reopen();
+        remote.failAfterCommit = false;
+        await sync.run();
+        expect(remote.requests.first.params, remote.requests[1].params);
+        expect(
+          remote.requests.skip(1).map((op) => op.operationId),
+          initial.map((op) => op.operationId),
+        );
+        expect(remote.requests.map((op) => op.base), [0, 0, 1, 2, 3]);
+        expect(remote.requests.map((op) => op.payload['content']), [
+          'one',
+          'one',
+          'two',
+          'three',
+          null,
+        ]);
+        expect(remote.receipts, hasLength(4));
+        expect(remote.requests.last.delete, isTrue);
+        expect(await db.select(db.syncOutbox).get(), isEmpty);
+        await db.close();
+        reopen();
+        expect(
+          (await db.select(db.localNotes).getSingle()).deletedAt,
+          isNotNull,
+        );
+        await sync.run();
+        expect(remote.requests, hasLength(5));
+      } finally {
+        await db.close();
+        await dir.delete(recursive: true);
+        db = AppDatabase(NativeDatabase.memory());
+      }
+    },
+  );
+
+  test(
+    'ambiguous v3 blocks only its record and preserves its unsent successor',
+    () async {
+      await repository.saveNote(note('legacy'));
+      final original = await db.select(db.syncOutbox).getSingle();
+      final legacy = jsonDecode(original.payload) as Map;
+      legacy.remove('_queue_version');
+      await db.customStatement('UPDATE sync_outbox SET payload = ?', [
+        jsonEncode(legacy),
+      ]);
+      await repository.saveNote(note('new'));
+      await repository.setStatus('g', LearningStatus.mastered);
+      final before = await db.select(db.syncOutbox).get();
+      await expectLater(sync.run(), throwsStateError);
+      expect(remote.requests.single.table, 'progress');
+      expect(await db.select(db.syncOutbox).get(), before.take(2));
+      expect((await repository.watchNotes('g').first).single.content, 'new');
+    },
+  );
+
+  test(
+    'corrupt JSON and reused IDs are retained without speculative sends',
+    () async {
+      await repository.saveNote(note('legacy'));
+      await db.customStatement("UPDATE sync_outbox SET payload = '{'");
+      await repository.setSaved('g', true);
+      await repository.setStatus('g', LearningStatus.review);
+      await db.customStatement(
+        "UPDATE sync_outbox SET operation_id=(SELECT operation_id FROM sync_outbox WHERE entity_table='progress') WHERE entity_table='saved_grammar'",
+      );
+      final before = await db.select(db.syncOutbox).get();
+      await expectLater(sync.run(), throwsStateError);
+      expect(await db.select(db.syncOutbox).get(), before);
+      expect(remote.requests, isEmpty);
+    },
+  );
+
+  test(
+    'snapshot conflict blocks followers but lets other records drain',
+    () async {
+      await repository.saveNote(note('one'));
+      await sync.run();
+      remote.rows['notes']!['n']!.addAll({'revision': 2, 'content': 'other'});
+      await repository.saveNote(note('two'));
+      await repository.saveNote(note('three'));
+      await repository.setSaved('g', true);
+      await sync.run();
+      await sync.run();
+      expect(remote.requests.map((op) => op.table), [
+        'notes',
+        'notes',
+        'saved_grammar',
+      ]);
+      expect((await db.select(db.syncOutbox).get()).map((op) => op.attempts), [
+        1,
+        0,
+      ]);
+      expect(
+        (await repository.watchNoteConflicts().first).single.localContent,
+        'three',
+      );
+    },
+  );
+
+  test(
+    'rebase only known profile fields then apply the next local change',
+    () async {
+      remote.rows['profiles'] = {
+        'A': {
+          'user_id': 'A',
+          'display_name': 'Old',
+          'goal': '',
+          'jlpt_level': 'N5',
+          'daily_minutes': 15,
+          'updated_at': '2026-01-01T00:00:00Z',
+          'revision': 2,
+        },
+      };
+      await sync.run();
+      await repository.saveProfile(const UserProfile(displayName: 'Changed'));
+      await repository.saveProfile(
+        const UserProfile(displayName: 'Changed', dailyMinutes: 25),
+      );
+      remote.rows['profiles']!['A']!.addAll({
+        'revision': 3,
+        'goal': 'Remote goal',
+      });
+      await sync.run();
+      expect(remote.requests.map((op) => op.base), [2, 3, 4]);
+      expect(
+        remote.requests[1].operationId,
+        isNot(remote.requests.first.operationId),
+      );
+      final profile = await repository.watchProfile().first;
+      expect(profile.displayName, 'Changed');
+      expect(profile.goal, 'Remote goal');
+      expect(profile.dailyMinutes, 25);
+    },
+  );
+
+  test(
+    'retry after conflict uses one new ID and freezes it before a lost response',
+    () async {
+      remote.rows['saved_grammar'] = {
+        'g': {
+          'user_id': 'A',
+          'grammar_id': 'g',
+          'updated_at': '2026-01-01T00:00:00Z',
+          'revision': 4,
+        },
+      };
+      await repository.setSaved('g', false);
+      remote.failAfterCommit = true;
+      await expectLater(sync.run(), throwsA(isA<TimeoutException>()));
+      final retry = await db.select(db.syncOutbox).getSingle();
+      expect(retry.baseRevision, 4);
+      expect(retry.operationId, isNot(remote.requests.first.operationId));
+      remote.failAfterCommit = false;
+      await sync.run();
+      expect(remote.requests.last.params, remote.requests[1].params);
+      expect(remote.receipts, hasLength(1));
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+    },
+  );
+
   test('migration v1 preserves legacy note and pending operation', () async {
     await db.close();
     db = AppDatabase(

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import 'package:uuid/validation.dart';
 
 import '../../../core/database/app_database.dart';
@@ -313,55 +314,60 @@ class LearningSync {
       for (final op in operations)
         if (op.conflictPayload != null) (op.entityTable, op.recordId),
     };
+    final seen = <String>{};
+    final duplicates = {
+      for (final op in operations)
+        if (!seen.add(op.operationId.toLowerCase()))
+          op.operationId.toLowerCase(),
+    };
     var needsReview = false;
     var profileWritten = false;
     for (final original in operations) {
       final key = (original.entityTable, original.recordId);
       if (blocked.contains(key)) continue;
       _requireSession();
-      final current = await _current(original);
-      if (current == null) {
+      // The preceding ACK can release this row and update its local metadata.
+      final current = await _head(original);
+      if (current == null ||
+          current.sequence != original.sequence ||
+          current.operationId != original.operationId ||
+          current.conflictPayload != null) {
         blocked.add(key);
         continue;
       }
-      _requireSession();
-      var op = current;
       try {
-        var request = PersonalMutation.fromOutbox(op);
-        // A signup creates exactly one default profile. Never rebase an
-        // offline edit on an existing, customized profile.
-        if (op.entityTable == 'profiles' && op.baseRevision == 0) {
-          if (!_signupProfile(profiles) || op.attempts != 0) {
-            throw const FormatException('Unknown profile base');
-          }
-          final revision = profiles.single.revision;
-          final updated =
-              await (database.update(database.syncOutbox)..where(
-                    (r) =>
-                        _matches(r, op) &
-                        r.baseRevision.equals(0) &
-                        r.attempts.equals(0),
-                  ))
-                  .write(SyncOutboxCompanion(baseRevision: Value(revision)));
-          if (updated != 1) throw StateError('Pending profile changed');
-          op = op.copyWith(baseRevision: Value(revision));
-          request = PersonalMutation.fromOutbox(op);
+        if (duplicates.contains(current.operationId.toLowerCase()) ||
+            current.lastError != null) {
+          throw const FormatException('Unverified operation');
         }
-        _requireSession();
-        final reply = await remote.push(request);
-        _requireSession();
-        final accepted = await _receive(op, reply);
-        if (!accepted) {
-          blocked.add(key);
-          if (reply.status != PersonalStatus.conflict ||
-              op.entityTable != 'notes' ||
-              reply.snapshot == null) {
-            needsReview = true;
+        var op = await _prepare(current, profiles);
+        while (true) {
+          _requireSession();
+          final reply = await remote.push(PersonalMutation.fromOutbox(op));
+          _requireSession();
+          final replacement = await _retryConflict(op, reply);
+          if (replacement != null) {
+            op = await _prepare(replacement, profiles);
+            continue;
           }
-        } else if (op.entityTable == 'profiles') {
-          profileWritten = true;
+          final accepted = await _receive(op, reply);
+          if (!accepted) {
+            blocked.add(key);
+            if (reply.status != PersonalStatus.conflict ||
+                op.entityTable != 'notes' ||
+                reply.snapshot == null) {
+              needsReview = true;
+            }
+          } else if (op.entityTable == 'profiles') {
+            profileWritten = true;
+          }
+          break;
         }
       } on FormatException {
+        blocked.add(key);
+        needsReview = true;
+      } on PostgrestException catch (error) {
+        if (!{'22023', '22P02', '23503', '23514'}.contains(error.code)) rethrow;
         blocked.add(key);
         needsReview = true;
       }
@@ -375,6 +381,117 @@ class LearningSync {
       await _pull(table, rows);
     }
     if (needsReview) throw StateError('Có dữ liệu chờ cần đối chiếu.');
+  }
+
+  // Freeze the request before I/O. A crash after this transaction means the
+  // outcome is unknown, so the next run must reuse all six arguments.
+  Future<SyncOutboxData> _prepare(
+    SyncOutboxData op,
+    List<PersonalSnapshot> profiles,
+  ) => database.transaction(() async {
+    _requireSession();
+    final head = await _head(op);
+    if (head != op) throw const FormatException('Out of order');
+    PersonalMutation.fromOutbox(op);
+    final data = jsonDecode(op.payload) as Map<String, dynamic>;
+    // v1/v2 lack request IDs. An unmarked v3 row may have gone through
+    // either a legacy upsert or an RPC. Never guess its original base.
+    if (data['_queue_version'] != 1 ||
+        data.containsKey('_after') ||
+        op.attempts < 0) {
+      throw const FormatException('Unverified queue history');
+    }
+    var base = op.baseRevision!;
+    if (op.entityTable == 'profiles' && base == 0) {
+      if (!_signupProfile(profiles) || op.attempts != 0) {
+        throw const FormatException('Unknown profile base');
+      }
+      base = profiles.single.revision;
+    }
+    final prepared = op.copyWith(
+      baseRevision: Value(base),
+      attempts: op.attempts + 1,
+    );
+    await (database.update(
+      database.syncOutbox,
+    )..where((r) => _matches(r, op))).write(
+      SyncOutboxCompanion(
+        baseRevision: Value(base),
+        attempts: Value(prepared.attempts),
+      ),
+    );
+    _requireSession();
+    return prepared;
+  });
+
+  Future<SyncOutboxData?> _head(SyncOutboxData op) =>
+      (database.select(database.syncOutbox)
+            ..where(
+              (r) =>
+                  r.namespace.equals(namespace) &
+                  r.ownerId.equals(ownerId) &
+                  r.entityTable.equals(op.entityTable) &
+                  r.recordId.equals(op.recordId),
+            )
+            ..orderBy([(r) => OrderingTerm.asc(r.sequence)])
+            ..limit(1))
+          .getSingleOrNull();
+
+  // Only an explicit conflict permits a new operation. Single-field changes
+  // represent the entire intent. Profiles require evidence for each field.
+  Future<SyncOutboxData?> _retryConflict(
+    SyncOutboxData op,
+    PersonalReply reply,
+  ) async {
+    final snapshot = reply.snapshot;
+    if (reply.status != PersonalStatus.conflict ||
+        op.entityTable == 'notes' ||
+        snapshot == null ||
+        snapshot.revision <= op.baseRevision!) {
+      return null;
+    }
+    final data = jsonDecode(op.payload) as Map<String, dynamic>;
+    if (data.containsKey('_retry_of')) return null;
+    if (op.entityTable == 'profiles' && !_mergeProfile(data, snapshot.record)) {
+      return null;
+    }
+    data['_retry_of'] = op.operationId;
+    final retry = op.copyWith(
+      operationId: const Uuid().v4(),
+      attempts: 0,
+      baseRevision: Value(snapshot.revision),
+      payload: jsonEncode(data),
+    );
+    return database.transaction(() async {
+      _requireSession();
+      if (await _head(op) != op) throw StateError('Pending operation changed');
+      await (database.update(
+        database.syncOutbox,
+      )..where((r) => _matches(r, op))).write(
+        SyncOutboxCompanion(
+          operationId: Value(retry.operationId),
+          attempts: const Value(0),
+          baseRevision: Value(snapshot.revision),
+          payload: Value(retry.payload),
+        ),
+      );
+      _requireSession();
+      return retry;
+    });
+  }
+
+  bool _mergeProfile(Map<String, dynamic> data, Map<String, dynamic>? server) {
+    final changed = data['_changed'];
+    if (server == null ||
+        changed is! List ||
+        (changed.isEmpty && !data.containsKey('_after')) ||
+        !changed.every(_fields['profiles']!.contains)) {
+      return false;
+    }
+    for (final key in _fields['profiles']!) {
+      if (!changed.contains(key)) data[key] = server[key];
+    }
+    return true;
   }
 
   bool _signupProfile(List<PersonalSnapshot> rows) {
@@ -465,36 +582,48 @@ class LearningSync {
         await (database.delete(
           database.syncOutbox,
         )..where((r) => _matches(r, op))).go();
-        // A direct successor queued before this ACK still has its
-        // predecessor's base. Only advance that unsent request.
-        final next =
-            await (database.select(database.syncOutbox)
-                  ..where(
-                    (r) =>
-                        r.namespace.equals(namespace) &
-                        r.ownerId.equals(ownerId) &
-                        r.entityTable.equals(op.entityTable) &
-                        r.recordId.equals(op.recordId) &
-                        r.sequence.isBiggerThanValue(op.sequence),
-                  )
-                  ..orderBy([(r) => OrderingTerm.asc(r.sequence)])
-                  ..limit(1))
-                .getSingleOrNull();
+        // Release exactly one proven successor in the same transaction as
+        // the acknowledgement. A legacy, malformed or sent row stays intact.
+        final next = await _head(op);
         if (next != null &&
-            next.baseRevision == op.baseRevision &&
-            next.operationId.isNotEmpty &&
-            next.operationId != op.operationId &&
+            next.sequence > op.sequence &&
             next.attempts == 0 &&
+            next.operationId != op.operationId &&
             next.lastError == null &&
             next.conflictPayload == null) {
-          await (database.update(database.syncOutbox)
-                ..where((r) => _matches(r, next)))
-              .write(SyncOutboxCompanion(baseRevision: Value(revision)));
+          await _releaseNext(op, next, snapshot);
         }
         _requireSession();
         return true;
     }
   });
+
+  Future<void> _releaseNext(
+    SyncOutboxData op,
+    SyncOutboxData next,
+    PersonalSnapshot snapshot,
+  ) async {
+    late final Map<String, dynamic> data;
+    try {
+      PersonalMutation.fromOutbox(next);
+      data = jsonDecode(next.payload) as Map<String, dynamic>;
+    } on FormatException {
+      return;
+    }
+    if (data['_queue_version'] != 1 || data['_after'] != op.sequence) return;
+    if (op.entityTable == 'profiles' && !_mergeProfile(data, snapshot.record)) {
+      return;
+    }
+    data.remove('_after');
+    await (database.update(
+      database.syncOutbox,
+    )..where((r) => _matches(r, next))).write(
+      SyncOutboxCompanion(
+        baseRevision: Value(snapshot.revision),
+        payload: Value(jsonEncode(data)),
+      ),
+    );
+  }
 
   Future<void> _pull(String table, List<PersonalSnapshot> rows) =>
       database.transaction(() async {

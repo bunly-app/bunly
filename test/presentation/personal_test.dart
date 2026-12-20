@@ -265,7 +265,10 @@ void main() {
         expect(retry, findsOneWidget);
         remote.offline = false;
         remote.duringUpsert = () async {
-          expect((await db.select(db.syncOutbox).get()).single, pending);
+          expect(
+            (await db.select(db.syncOutbox).get()).single,
+            pending.copyWith(attempts: pending.attempts + 1),
+          );
         };
         await tester.tap(retry);
         await tester.pumpAndSettle();

@@ -325,6 +325,13 @@ void main() {
         await v2.close();
 
         v2 = AppDatabase(NativeDatabase(file));
+        final remote = ControlledRemote()..user = 'u1';
+        await expectLater(
+          LearningSync(v2, remote, namespace: 'conn', ownerId: 'u1').run(),
+          throwsStateError,
+        );
+        expect(remote.requests, isEmpty);
+        expect(await v2.select(v2.syncOutbox).get(), outbox);
         final reloaded = LocalPracticeStorageRepository(
           v2,
           namespace: 'demo',

@@ -103,31 +103,15 @@ class LocalLearningRepository
             serverRevision: Value(baseRevision),
           ),
         );
-    if (queueRemote) {
-      final now = DateTime.now().toUtc();
-      await database
-          .into(database.syncOutbox)
-          .insert(
-            SyncOutboxCompanion.insert(
-              namespace: namespace,
-              ownerId: ownerId,
-              recordId: note.id,
-              operationId: Value(_uuid.v4()),
-              baseRevision: Value(baseRevision),
-              operationType: const Value('upsert'),
-              createdAt: Value(now),
-              payload: jsonEncode({
-                'id': note.id,
-                'user_id': ownerId,
-                'grammar_id': note.grammarId,
-                'content': note.content,
-                'updated_at': note.updatedAt.toUtc().toIso8601String(),
-                'deleted_at': null,
-                if (baseContent != null) 'base_content': baseContent,
-              }),
-            ),
-          );
-    }
+    await _enqueue('notes', note.id, {
+      'id': note.id,
+      'user_id': ownerId,
+      'grammar_id': note.grammarId,
+      'content': note.content,
+      'updated_at': note.updatedAt.toUtc().toIso8601String(),
+      'deleted_at': null,
+      if (baseContent != null) 'base_content': baseContent,
+    }, baseRevision: baseRevision);
   });
 
   Stream<List<NoteConflict>> watchNoteConflicts() {
@@ -268,30 +252,15 @@ class LocalLearningRepository
                   serverRevision: Value(revision),
                 ),
               );
-          if (queueRemote) {
-            await database
-                .into(database.syncOutbox)
-                .insert(
-                  SyncOutboxCompanion.insert(
-                    namespace: namespace,
-                    ownerId: ownerId,
-                    recordId: localRow.noteId,
-                    operationId: Value(_uuid.v4()),
-                    baseRevision: Value(revision),
-                    operationType: const Value('upsert'),
-                    createdAt: Value(nowUtc),
-                    payload: jsonEncode({
-                      'id': localRow.noteId,
-                      'user_id': ownerId,
-                      'grammar_id': localRow.grammarId,
-                      'content': localRow.content,
-                      'updated_at': nowUtc.toIso8601String(),
-                      'deleted_at': null,
-                      'force_resolve': true,
-                    }),
-                  ),
-                );
-          }
+          await _enqueue('notes', localRow.noteId, {
+            'id': localRow.noteId,
+            'user_id': ownerId,
+            'grammar_id': localRow.grammarId,
+            'content': localRow.content,
+            'updated_at': nowUtc.toIso8601String(),
+            'deleted_at': null,
+            'force_resolve': true,
+          }, baseRevision: revision);
         } else if (conflictMap != null) {
           final grammarId =
               (conflictMap['grammar_id'] as String?) ??
@@ -385,6 +354,9 @@ class LocalLearningRepository
             ))
             .getSingleOrNull();
     final baseRevision = existing?.serverRevision ?? 0;
+    final previous = table == 'profiles' && existing != null
+        ? jsonDecode(existing.payload) as Map
+        : null;
 
     await database
         .into(database.personalRecords)
@@ -401,7 +373,19 @@ class LocalLearningRepository
     await _enqueue(
       table,
       id,
-      payload,
+      {
+        ...payload,
+        if (previous != null)
+          '_changed': [
+            for (final key in [
+              'display_name',
+              'jlpt_level',
+              'daily_minutes',
+              'goal',
+            ])
+              if (previous[key] != payload[key]) key,
+          ],
+      },
       baseRevision: baseRevision,
       operationType: operationType,
     );
@@ -411,10 +395,24 @@ class LocalLearningRepository
     String table,
     String id,
     Map<String, dynamic> payload, {
-    int? baseRevision,
+    required int baseRevision,
     String operationType = 'upsert',
   }) async {
     if (!queueRemote) return;
+    // Keep the predecessor on disk, including edits queued during a request.
+    // Local-only keys are excluded by PersonalMutation's RPC allowlist.
+    final tail =
+        await (database.select(database.syncOutbox)
+              ..where(
+                (r) =>
+                    r.namespace.equals(namespace) &
+                    r.ownerId.equals(ownerId) &
+                    r.entityTable.equals(table) &
+                    r.recordId.equals(id),
+              )
+              ..orderBy([(r) => OrderingTerm.desc(r.sequence)])
+              ..limit(1))
+            .getSingleOrNull();
     await database
         .into(database.syncOutbox)
         .insert(
@@ -427,7 +425,11 @@ class LocalLearningRepository
             baseRevision: Value(baseRevision),
             operationType: Value(operationType),
             createdAt: Value(DateTime.now().toUtc()),
-            payload: jsonEncode(payload),
+            payload: jsonEncode({
+              ...payload,
+              '_queue_version': 1,
+              if (tail != null) '_after': tail.sequence,
+            }),
           ),
         );
   }
