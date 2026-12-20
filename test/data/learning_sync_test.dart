@@ -73,18 +73,23 @@ class ControlledRemote implements LearningRemote {
   }
 
   @override
-  Future<List<PersonalSnapshot>> fetch(String table, String ownerId) async {
+  Future<List<PersonalSnapshot>> fetch(
+    String table,
+    String ownerId, {
+    String? recordId,
+  }) async {
     if (offline || table == failFetch) throw StateError('offline');
     final snapshots = [
       for (final entry
           in rows[table]?.entries ??
               const <MapEntry<String, Map<String, dynamic>>>[])
-        PersonalSnapshot.read(table, ownerId, {
-          'record_id': entry.key,
-          'revision': entry.value['revision'] ?? 1,
-          'deleted_at': entry.value['deleted_at'],
-          'server_record': Map.of(entry.value),
-        }),
+        if (recordId == null || recordId == entry.key)
+          PersonalSnapshot.read(table, ownerId, {
+            'record_id': entry.key,
+            'revision': entry.value['revision'] ?? 1,
+            'deleted_at': entry.value['deleted_at'],
+            'server_record': Map.of(entry.value),
+          }),
     ];
     await duringFetch?.call();
     return snapshots;
@@ -683,14 +688,79 @@ void main() {
       final conflict = jsonDecode(pending.conflictPayload!) as Map;
       expect(conflict['current_revision'], 2);
       expect(conflict['deleted_at'], isNotNull);
-      for (final keep in [true, false]) {
-        await expectLater(
-          repository.resolveNoteConflict('n', keepLocal: keep),
-          throwsStateError,
-        );
-      }
+      final shown = (await repository.watchNoteConflicts().first).single;
+      expect(shown.remoteDeleted, isTrue);
       expect(await db.select(db.syncOutbox).getSingle(), pending);
-      expect((await repository.watchNotes('g').first).single.content, 'draft');
+      await repository.resolveNoteConflict(
+        'n',
+        keepLocal: true,
+        expected: shown,
+      );
+      final copy = (await repository.watchNotes('g').first).single;
+      expect(copy.content, 'draft');
+      expect(copy.id, isNot('n'));
+      expect((await db.select(db.syncOutbox).getSingle()).baseRevision, 0);
+      await sync.run();
+      expect(remote.rows['notes']!['n']!['deleted_at'], isNotNull);
+      expect(remote.rows['notes']![copy.id]!['content'], 'draft');
+    },
+  );
+
+  test('stale local and remote choices do not remove later edits', () async {
+    await repository.saveNote(note('first'));
+    await sync.run();
+    final server = remote.rows['notes']!['n']!;
+    server.addAll({'revision': 2, 'content': 'other'});
+    await repository.saveNote(note('local'));
+    await sync.run();
+    final shown = (await repository.watchNoteConflicts().first).single;
+    await repository.saveNote(note('updated'));
+    final pending = await db.select(db.syncOutbox).get();
+    for (final keep in [true, false]) {
+      await expectLater(
+        repository.resolveNoteConflict('n', keepLocal: keep, expected: shown),
+        throwsStateError,
+      );
+    }
+    expect(await db.select(db.syncOutbox).get(), pending);
+    server.addAll({'revision': 3, 'content': 'latest'});
+    expect(await sync.verifyNoteChoice(shown), isFalse);
+    final updated = (await repository.watchNoteConflicts().first).single;
+    expect(updated.remoteContent, 'latest');
+    expect(updated.localContent, 'updated');
+    await repository.resolveNoteConflict(
+      'n',
+      keepLocal: true,
+      expected: updated,
+    );
+    server.addAll({'revision': 4, 'content': 'another edit'});
+    await sync.run();
+    expect(
+      (await repository.watchNoteConflicts().first).single.remoteRevision,
+      4,
+    );
+    expect(server['content'], 'another edit');
+  });
+
+  test(
+    'a local deletion needs an explicit decision against a newer server edit',
+    () async {
+      await repository.saveNote(note('first'));
+      await sync.run();
+      remote.rows['notes']!['n']!.addAll({'revision': 2, 'content': 'other'});
+      await repository.deleteNote('n');
+      await sync.run();
+      final shown = (await repository.watchNoteConflicts().first).single;
+      expect(shown.localDeleted, isTrue);
+      await repository.resolveNoteConflict(
+        'n',
+        keepLocal: true,
+        expected: shown,
+      );
+      await sync.run();
+      expect(remote.requests.last.base, 2);
+      expect(remote.requests.last.delete, isTrue);
+      expect(await repository.watchNotes('g').first, isEmpty);
     },
   );
 
@@ -744,7 +814,11 @@ void main() {
       );
 
       // 4. Resolve by keeping local version -> clears conflict and syncs to remote.
-      await repository.resolveNoteConflict('n', keepLocal: true);
+      await repository.resolveNoteConflict(
+        'n',
+        keepLocal: true,
+        expected: conflicts.single,
+      );
       expect(await repository.watchNoteConflicts().first, isEmpty);
       await sync.run();
       expect(remote.requests.last.operationId, isNot(conflictedId));
@@ -762,7 +836,11 @@ void main() {
         remoteContent: 'Bản chuẩn từ máy chủ',
       );
       expect(await repository.watchNoteConflicts().first, hasLength(1));
-      await repository.resolveNoteConflict('n', keepLocal: false);
+      await repository.resolveNoteConflict(
+        'n',
+        keepLocal: false,
+        expected: (await repository.watchNoteConflicts().first).single,
+      );
       expect(await repository.watchNoteConflicts().first, isEmpty);
       expect(
         (await repository.watchNotes('g').first).single.content,

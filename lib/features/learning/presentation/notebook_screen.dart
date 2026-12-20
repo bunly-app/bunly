@@ -36,14 +36,6 @@ enum _Resolution {
   bool get locked => this == saving || this == saved;
 }
 
-bool _sameVersion(NoteConflict a, NoteConflict b) =>
-    a.noteId == b.noteId &&
-    a.grammarId == b.grammarId &&
-    a.localContent == b.localContent &&
-    a.localUpdatedAt == b.localUpdatedAt &&
-    a.remoteContent == b.remoteContent &&
-    a.remoteUpdatedAt == b.remoteUpdatedAt;
-
 class _NotebookScreenState extends ConsumerState<NotebookScreen> {
   bool showNotes = false;
   String subFilter = 'Tất cả';
@@ -66,7 +58,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
     }
     final current = _currentConflict(id);
     if (current == null) return;
-    if (!_sameVersion(shown, current)) {
+    if (!shown.sameVersion(current)) {
       setState(() => _resolutions[id] = _Resolution.review);
       return;
     }
@@ -75,7 +67,19 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
     setState(() => _resolutions[id] = _Resolution.saving);
     var result = _Resolution.saved;
     try {
-      await repo.resolveNoteConflict(id, keepLocal: keepLocal);
+      final sync = ref.read(learningSyncProvider);
+      if (!keepLocal && ref.read(configProvider).connected) {
+        if (sync == null) throw StateError('Session unavailable');
+        if (!await sync.verifyNoteChoice(shown)) result = _Resolution.review;
+        if (!mounted || session != _session) return;
+      }
+      if (result == _Resolution.saved) {
+        await repo.resolveNoteConflict(
+          id,
+          keepLocal: keepLocal,
+          expected: shown,
+        );
+      }
     } catch (_) {
       result = _Resolution.failed;
     }
@@ -84,7 +88,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
     setState(() {
       if (latest == null) {
         _resolutions.remove(id);
-      } else if (!_sameVersion(shown, latest)) {
+      } else if (!shown.sameVersion(latest)) {
         _resolutions[id] = _Resolution.review;
       } else {
         // Keep a successful choice locked until Drift removes the conflict.
@@ -120,7 +124,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
         final current = byId[old.noteId];
         if (current == null) {
           _resolutions.remove(old.noteId);
-        } else if (!_sameVersion(old, current)) {
+        } else if (!old.sameVersion(current)) {
           _resolutions[old.noteId] = _Resolution.review;
         }
       }
@@ -715,6 +719,8 @@ class _ConflictResolutionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final locked = status?.locked ?? false;
+    final copy = conflict.remoteDeleted && !conflict.localDeleted;
+    final bothDeleted = conflict.remoteDeleted && conflict.localDeleted;
     final message = switch (status) {
       _Resolution.saving || _Resolution.saved => 'Đang lưu lựa chọn…',
       _Resolution.failed => 'Chưa lưu được lựa chọn. Hãy thử lại.',
@@ -751,7 +757,11 @@ class _ConflictResolutionCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Hai bản có nội dung khác nhau. Hãy đọc cả hai trước khi chọn bản muốn giữ.',
+            conflict.remoteDeleted
+                ? 'Ghi chú đã bị xóa trên máy chủ.'
+                : conflict.localDeleted
+                ? 'Bạn đã xóa ghi chú trên máy, nhưng bản trên máy chủ đã thay đổi.'
+                : 'Hai bản có nội dung khác nhau. Hãy đọc cả hai trước khi chọn bản muốn giữ.',
             style: TextStyle(color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: 10),
@@ -765,7 +775,9 @@ class _ConflictResolutionCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Bản trên máy này',
+                  conflict.localDeleted
+                      ? 'Đã xóa trên máy này'
+                      : 'Bản trên máy này',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: colors.primary,
                     fontWeight: FontWeight.w800,
@@ -794,7 +806,9 @@ class _ConflictResolutionCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(conflict.remoteContent),
+                Text(
+                  conflict.remoteDeleted ? 'Đã xóa' : conflict.remoteContent,
+                ),
               ],
             ),
           ),
@@ -815,7 +829,9 @@ class _ConflictResolutionCard extends StatelessWidget {
             const SizedBox(height: 8),
           ],
           Text(
-            'Dùng bản trên máy chủ sẽ thay nội dung trên thiết bị.',
+            conflict.remoteDeleted
+                ? 'Chấp nhận xóa sẽ bỏ bản trên thiết bị.'
+                : 'Dùng bản trên máy chủ sẽ thay nội dung trên thiết bị.',
             style: Theme.of(context).textTheme.labelMedium,
           ),
           const SizedBox(height: 8),
@@ -823,20 +839,36 @@ class _ConflictResolutionCard extends StatelessWidget {
             key: ValueKey('conflict-use-remote-${conflict.noteId}'),
             onPressed: locked ? null : () => onResolve(false),
             icon: const Icon(Icons.cloud_download_outlined, size: 18),
-            label: const Text('Dùng bản trên máy chủ'),
+            label: Text(
+              conflict.remoteDeleted
+                  ? 'Chấp nhận xóa'
+                  : 'Dùng bản trên máy chủ',
+            ),
           ),
-          const SizedBox(height: 16),
-          Text(
-            'Giữ bản trên máy sẽ dùng nội dung này để thay bản trên máy chủ khi đồng bộ.',
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            key: ValueKey('conflict-keep-local-${conflict.noteId}'),
-            onPressed: locked ? null : () => onResolve(true),
-            icon: const Icon(Icons.smartphone_outlined, size: 18),
-            label: const Text('Giữ bản trên máy'),
-          ),
+          if (!bothDeleted) ...[
+            const SizedBox(height: 16),
+            Text(
+              copy
+                  ? 'Nội dung trên máy sẽ được lưu thành ghi chú mới. Bản cũ vẫn được xóa.'
+                  : conflict.localDeleted
+                  ? 'Xác nhận để xóa cả bản đã sửa trên máy chủ.'
+                  : 'Giữ bản trên máy sẽ dùng nội dung này để thay bản trên máy chủ khi đồng bộ.',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: ValueKey('conflict-keep-local-${conflict.noteId}'),
+              onPressed: locked ? null : () => onResolve(true),
+              icon: const Icon(Icons.smartphone_outlined, size: 18),
+              label: Text(
+                copy
+                    ? 'Lưu thành ghi chú mới'
+                    : conflict.localDeleted
+                    ? 'Xác nhận xóa trên máy chủ'
+                    : 'Giữ bản trên máy',
+              ),
+            ),
+          ],
         ],
       ),
     );

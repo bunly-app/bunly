@@ -210,7 +210,12 @@ void main() {
         expect(conflict.localContent, 'other edit');
         expect(conflict.remoteContent, 'edited');
         expect((await otherRemote.fetch('notes', owner)).single.revision, 2);
-        await downloaded.resolveNoteConflict(id, keepLocal: false);
+        expect(await secondSync.verifyNoteChoice(conflict), isTrue);
+        await downloaded.resolveNoteConflict(
+          id,
+          keepLocal: false,
+          expected: conflict,
+        );
         expect(
           (await second.select(second.localNotes).getSingle()).serverRevision,
           2,

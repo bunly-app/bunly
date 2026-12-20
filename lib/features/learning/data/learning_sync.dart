@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import 'package:uuid/validation.dart';
 
 import '../../../core/database/app_database.dart';
+import '../domain/note.dart';
 
 String _idColumn(String table) => switch (table) {
   'profiles' => 'user_id',
@@ -172,7 +173,11 @@ class PersonalReply {
 abstract interface class LearningRemote {
   bool ownsSession(String ownerId);
   Future<PersonalReply> push(PersonalMutation op);
-  Future<List<PersonalSnapshot>> fetch(String table, String ownerId);
+  Future<List<PersonalSnapshot>> fetch(
+    String table,
+    String ownerId, {
+    String? recordId,
+  });
 }
 
 class SupabaseLearningRemote implements LearningRemote {
@@ -230,7 +235,11 @@ class SupabaseLearningRemote implements LearningRemote {
   static final _uuid = RegExp(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$');
 
   @override
-  Future<List<PersonalSnapshot>> fetch(String table, String ownerId) async {
+  Future<List<PersonalSnapshot>> fetch(
+    String table,
+    String ownerId, {
+    String? recordId,
+  }) async {
     const limit = 500;
     final result = <PersonalSnapshot>[];
     String? cursor;
@@ -240,7 +249,10 @@ class SupabaseLearningRemote implements LearningRemote {
         'bunly_read_personal_records',
         params: {
           'p_entity_table': table,
-          'p_after_record_id': cursor,
+          if (recordId != null)
+            'p_record_id': recordId
+          else
+            'p_after_record_id': cursor,
           'p_limit': limit,
         },
       );
@@ -251,13 +263,14 @@ class SupabaseLearningRemote implements LearningRemote {
           ownerId,
           row as Map<String, dynamic>,
         );
-        if (cursor != null && snapshot.id.compareTo(cursor) <= 0) {
+        if ((recordId != null && recordId != snapshot.id) ||
+            (cursor != null && snapshot.id.compareTo(cursor) <= 0)) {
           throw const FormatException('Invalid record cursor');
         }
         result.add(snapshot);
         cursor = snapshot.id;
       }
-      if (rows.length < limit) return result;
+      if (rows.length < limit || recordId != null) return result;
     }
   }
 }
@@ -290,6 +303,58 @@ class LearningSync {
     if (_running != null) return _running!;
     return _running = _run().whenComplete(() => _running = null);
   }
+
+  /// Recheck immediately before discarding a local draft. If a different
+  /// version is now current, replace only the comparison and ask again.
+  Future<bool> verifyNoteChoice(NoteConflict shown) async {
+    _requireSession();
+    final latest = (await remote.fetch(
+      'notes',
+      ownerId,
+      recordId: shown.noteId,
+    )).single;
+    _requireSession();
+    if (latest.revision < shown.remoteRevision) {
+      throw StateError('Stale snapshot');
+    }
+    if (latest.revision == shown.remoteRevision) {
+      return (latest.deletedAt != null) == shown.remoteDeleted &&
+          (latest.record?['content'] ?? '') == shown.remoteContent;
+    }
+    await database.transaction(() async {
+      _requireSession();
+      final op =
+          await (database.select(database.syncOutbox)..where(
+                (r) =>
+                    r.namespace.equals(namespace) &
+                    r.ownerId.equals(ownerId) &
+                    r.entityTable.equals('notes') &
+                    r.recordId.equals(shown.noteId) &
+                    r.operationId.equals(shown.operationId) &
+                    r.conflictPayload.isNotNull(),
+              ))
+              .getSingleOrNull();
+      if (op == null) return;
+      final prior = jsonDecode(op.conflictPayload!) as Map;
+      if ((prior['current_revision'] ?? prior['revision']) !=
+          shown.remoteRevision) {
+        return;
+      }
+      await (database.update(
+        database.syncOutbox,
+      )..where((r) => r.sequence.equals(op.sequence))).write(
+        SyncOutboxCompanion(conflictPayload: Value(_conflictJson(latest))),
+      );
+      _requireSession();
+    });
+    return false;
+  }
+
+  String _conflictJson(PersonalSnapshot snapshot) => jsonEncode({
+    ...?snapshot.record,
+    'current_revision': snapshot.revision,
+    'deleted_at': snapshot.deletedAt?.toIso8601String(),
+  });
 
   Future<void> _run() async {
     _requireSession();
@@ -543,13 +608,7 @@ class LearningSync {
             lastError: Value(reply.status.name),
             // Keep the flat format consumed by watchNoteConflicts.
             conflictPayload: noteConflict
-                ? Value(
-                    jsonEncode({
-                      ...?snapshot.record,
-                      'current_revision': snapshot.revision,
-                      'deleted_at': snapshot.deletedAt?.toIso8601String(),
-                    }),
-                  )
+                ? Value(_conflictJson(snapshot))
                 : const Value.absent(),
           ),
         );

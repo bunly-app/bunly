@@ -14,6 +14,7 @@ import 'package:bunly/features/grammar/domain/grammar_catalog.dart';
 import 'package:bunly/features/grammar/domain/grammar_point.dart';
 import 'package:bunly/features/grammar/presentation/grammar_screen.dart';
 import 'package:bunly/features/learning/data/learning_sync.dart';
+import 'package:bunly/features/learning/domain/note.dart';
 import 'package:bunly/features/learning/presentation/sync_banner.dart';
 import 'package:bunly/features/practice/data/local_practice_storage_repository.dart';
 import 'package:bunly/features/practice/domain/practice_engine.dart';
@@ -44,6 +45,10 @@ class _FakeLearningSync implements LearningSync {
 
   @override
   void stop() {}
+
+  @override
+  Future<bool> verifyNoteChoice(NoteConflict shown) =>
+      throw UnimplementedError();
 
   @override
   Future<void> run() async {

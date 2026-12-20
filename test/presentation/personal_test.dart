@@ -70,10 +70,15 @@ class _DelayedLearning extends LocalLearningRepository {
   Future<void> resolveNoteConflict(
     String noteId, {
     required bool keepLocal,
+    required NoteConflict expected,
   }) async {
     choices.add((noteId, keepLocal));
     if (gate != null) await gate!.future;
-    await super.resolveNoteConflict(noteId, keepLocal: keepLocal);
+    await super.resolveNoteConflict(
+      noteId,
+      keepLocal: keepLocal,
+      expected: expected,
+    );
   }
 }
 
@@ -214,6 +219,29 @@ void main() {
         expect(remote.rows['notes']!['n']!['content'], 'local n');
       },
     );
+
+    conflictTest('new server deletion requires review and a new note ID', (
+      tester,
+    ) async {
+      await showNotebook(tester);
+      remote.rows['notes']!['n']!.addAll({
+        'revision': 2,
+        'deleted_at': '2026-06-01T00:00:00Z',
+      });
+      await tester.tap(server);
+      await tester.pumpAndSettle();
+      expect(repo.choices, isEmpty);
+      expect(find.text('Lưu thành ghi chú mới'), findsOneWidget);
+      expect(find.text('Chấp nhận xóa'), findsOneWidget);
+      await tester.tap(local);
+      await tester.pumpAndSettle();
+      expect(remote.rows['notes'], hasLength(2));
+      expect(remote.rows['notes']!['n']!['deleted_at'], isNotNull);
+      final saved = remote.rows['notes']!.values.singleWhere(
+        (row) => row['id'] != 'n',
+      );
+      expect(saved['content'], 'local n');
+    });
 
     conflictTest(
       'local failure preserves both versions and permits one manual retry',

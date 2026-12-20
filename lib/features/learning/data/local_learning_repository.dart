@@ -115,179 +115,179 @@ class LocalLearningRepository
   });
 
   Stream<List<NoteConflict>> watchNoteConflicts() {
-    final outboxStream =
-        (database.select(database.syncOutbox)
-              ..where(
-                (t) =>
-                    t.namespace.equals(namespace) &
-                    t.ownerId.equals(ownerId) &
-                    t.entityTable.equals('notes') &
-                    t.conflictPayload.isNotNull(),
-              )
-              ..orderBy([(t) => OrderingTerm.desc(t.sequence)]))
-            .watch();
-
-    return outboxStream.asyncMap((rows) async {
-      if (rows.isEmpty) return const <NoteConflict>[];
-      final localRows =
+    // Observe later edits too, even when only the head carries a conflict.
+    final query = database.select(database.syncOutbox)
+      ..where(
+        (t) =>
+            t.namespace.equals(namespace) &
+            t.ownerId.equals(ownerId) &
+            t.entityTable.equals('notes'),
+      )
+      ..orderBy([(t) => OrderingTerm.asc(t.sequence)]);
+    return query.watch().asyncMap((rows) async {
+      final ids = rows
+          .where((r) => r.conflictPayload != null)
+          .map((r) => r.recordId)
+          .toSet();
+      if (ids.isEmpty) return const <NoteConflict>[];
+      final notes =
           await (database.select(database.localNotes)..where(
-                (t) =>
-                    t.namespace.equals(namespace) & t.ownerId.equals(ownerId),
+                (r) =>
+                    r.namespace.equals(namespace) &
+                    r.ownerId.equals(ownerId) &
+                    r.noteId.isIn(ids),
               ))
               .get();
-      final localById = {for (final r in localRows) r.noteId: r};
-      final seenNoteIds = <String>{};
-      final conflicts = <NoteConflict>[];
-
-      for (final row in rows) {
-        if (!seenNoteIds.add(row.recordId)) continue;
-        final rawConflict = row.conflictPayload;
-        if (rawConflict == null) continue;
-        try {
-          final remoteMap = jsonDecode(rawConflict) as Map<String, dynamic>;
-          final localPayload = jsonDecode(row.payload) as Map<String, dynamic>;
-          final localRow = localById[row.recordId];
-          final grammarId =
-              localRow?.grammarId ??
-              (remoteMap['grammar_id'] as String?) ??
-              (localPayload['grammar_id'] as String?) ??
-              '';
-          final localContent =
-              localRow?.content ?? (localPayload['content'] as String?) ?? '';
-          final localUpdatedAt =
-              localRow?.updatedAt.toUtc() ??
-              DateTime.tryParse(
-                localPayload['updated_at'] as String? ?? '',
-              )?.toUtc() ??
-              DateTime.now().toUtc();
-          final remoteContent = remoteMap['content'] as String? ?? '';
-          final remoteUpdatedAt =
-              DateTime.tryParse(
-                remoteMap['updated_at'] as String? ?? '',
-              )?.toUtc() ??
-              localUpdatedAt;
-
-          conflicts.add(
-            NoteConflict(
-              noteId: row.recordId,
-              grammarId: grammarId,
-              localContent: localContent,
-              localUpdatedAt: localUpdatedAt,
-              remoteContent: remoteContent,
-              remoteUpdatedAt: remoteUpdatedAt,
-            ),
-          );
-        } catch (_) {}
-      }
-      return List.unmodifiable(conflicts);
+      final local = {for (final note in notes) note.noteId: note};
+      return List<NoteConflict>.unmodifiable([
+        for (final id in ids.toList().reversed)
+          _conflict(rows.where((r) => r.recordId == id).toList(), local[id]),
+      ]);
     });
   }
 
-  Future<void> resolveNoteConflict(String noteId, {required bool keepLocal}) =>
-      database.transaction(() async {
-        final outboxRows =
-            await (database.select(database.syncOutbox)
-                  ..where(
-                    (t) =>
-                        t.namespace.equals(namespace) &
-                        t.ownerId.equals(ownerId) &
-                        t.entityTable.equals('notes') &
-                        t.recordId.equals(noteId),
-                  )
-                  ..orderBy([(t) => OrderingTerm.desc(t.sequence)]))
-                .get();
-        final localRow =
-            await (database.select(database.localNotes)..where(
-                  (t) =>
-                      t.namespace.equals(namespace) &
-                      t.ownerId.equals(ownerId) &
-                      t.noteId.equals(noteId),
-                ))
-                .getSingleOrNull();
+  NoteConflict _conflict(List<SyncOutboxData> rows, LocalNote? local) {
+    if (local == null ||
+        rows.isEmpty ||
+        rows.first.conflictPayload == null ||
+        rows.skip(1).any((r) => r.conflictPayload != null || r.attempts != 0)) {
+      throw StateError('Cần đối chiếu hàng đợi ghi chú.');
+    }
+    for (var index = 0; index < rows.length; index++) {
+      final row = rows[index];
+      final data = jsonDecode(row.payload) as Map;
+      if (data['user_id'] != ownerId ||
+          data['id'] != row.recordId ||
+          (index > 0 &&
+              (data['_after'] != rows[index - 1].sequence ||
+                  data['_queue_version'] != 1))) {
+        throw const FormatException('Unverified note history');
+      }
+    }
+    final head = rows.first;
+    final remote = jsonDecode(head.conflictPayload!) as Map<String, dynamic>;
+    final revision = remote['current_revision'] ?? remote['revision'];
+    final deleted = remote['deleted_at'] != null;
+    if (revision is! int ||
+        revision < 1 ||
+        head.operationId.isEmpty ||
+        (remote['user_id'] != null && remote['user_id'] != ownerId) ||
+        (remote['id'] != null && remote['id'] != head.recordId) ||
+        (!deleted &&
+            (remote['id'] != head.recordId ||
+                remote['user_id'] != ownerId ||
+                remote['grammar_id'] is! String ||
+                remote['content'] is! String))) {
+      throw const FormatException('Invalid conflict snapshot');
+    }
+    final remoteTime = DateTime.parse(
+      (remote['deleted_at'] ?? remote['updated_at']) as String,
+    );
+    return NoteConflict(
+      noteId: head.recordId,
+      grammarId: local.grammarId,
+      localContent: local.content,
+      localUpdatedAt: local.updatedAt.toUtc(),
+      remoteContent: remote['content'] as String? ?? '',
+      remoteUpdatedAt: remoteTime.toUtc(),
+      remoteRevision: revision,
+      operationId: head.operationId,
+      pendingThrough: rows.last.sequence,
+      localDeleted: local.deletedAt != null,
+      remoteDeleted: deleted,
+    );
+  }
 
-        Map<String, dynamic>? conflictMap;
-        for (final row in outboxRows) {
-          if (row.conflictPayload != null) {
-            try {
-              conflictMap =
-                  jsonDecode(row.conflictPayload!) as Map<String, dynamic>;
-              break;
-            } catch (_) {}
-          }
-        }
-
-        // RPC conflicts carry the revision the learner actually saw. The
-        // existing two choices cannot safely restore a deleted note.
-        final revision =
-            conflictMap?['current_revision'] ?? conflictMap?['revision'];
-        if (revision is! int ||
-            revision < 1 ||
-            conflictMap?['deleted_at'] != null ||
-            localRow?.deletedAt != null) {
-          throw StateError('Cần đối chiếu lại phiên bản ghi chú.');
-        }
-        await (database.delete(database.syncOutbox)..where(
-              (t) =>
-                  t.namespace.equals(namespace) &
-                  t.ownerId.equals(ownerId) &
-                  t.entityTable.equals('notes') &
-                  t.recordId.equals(noteId),
+  Future<void> resolveNoteConflict(
+    String noteId, {
+    required bool keepLocal,
+    required NoteConflict expected,
+  }) => database.transaction(() async {
+    Expression<bool> matches($SyncOutboxTable r) =>
+        r.namespace.equals(namespace) &
+        r.ownerId.equals(ownerId) &
+        r.entityTable.equals('notes') &
+        r.recordId.equals(noteId);
+    final rows =
+        await (database.select(database.syncOutbox)
+              ..where(matches)
+              ..orderBy([(r) => OrderingTerm.asc(r.sequence)]))
+            .get();
+    final note =
+        await (database.select(database.localNotes)..where(
+              (r) =>
+                  r.namespace.equals(namespace) &
+                  r.ownerId.equals(ownerId) &
+                  r.noteId.equals(noteId),
             ))
-            .go();
-
-        final nowUtc = DateTime.now().toUtc();
-        if (keepLocal) {
-          if (localRow == null) return;
-          await database
-              .into(database.localNotes)
-              .insertOnConflictUpdate(
-                LocalNotesCompanion.insert(
-                  namespace: namespace,
-                  ownerId: ownerId,
-                  noteId: localRow.noteId,
-                  grammarId: localRow.grammarId,
-                  content: localRow.content,
-                  updatedAt: nowUtc,
-                  deletedAt: const Value(null),
-                  serverRevision: Value(revision),
-                ),
-              );
-          await _enqueue('notes', localRow.noteId, {
-            'id': localRow.noteId,
-            'user_id': ownerId,
-            'grammar_id': localRow.grammarId,
-            'content': localRow.content,
-            'updated_at': nowUtc.toIso8601String(),
-            'deleted_at': null,
-            'force_resolve': true,
-          }, baseRevision: revision);
-        } else if (conflictMap != null) {
-          final grammarId =
-              (conflictMap['grammar_id'] as String?) ??
-              localRow?.grammarId ??
-              '';
-          final remoteContent = conflictMap['content'] as String? ?? '';
-          final remoteUpdatedAt =
-              DateTime.tryParse(
-                conflictMap['updated_at'] as String? ?? '',
-              )?.toUtc() ??
-              nowUtc;
-          await database
-              .into(database.localNotes)
-              .insertOnConflictUpdate(
-                LocalNotesCompanion.insert(
-                  namespace: namespace,
-                  ownerId: ownerId,
-                  noteId: noteId,
-                  grammarId: grammarId,
-                  content: remoteContent,
-                  updatedAt: remoteUpdatedAt,
-                  deletedAt: const Value(null),
-                  serverRevision: Value(revision),
-                ),
-              );
-        }
-      });
+            .getSingleOrNull();
+    if (!expected.sameVersion(_conflict(rows, note))) {
+      throw StateError('Ghi chú đã thay đổi. Hãy xem lại hai bản.');
+    }
+    final remote =
+        jsonDecode(rows.first.conflictPayload!) as Map<String, dynamic>;
+    await (database.delete(database.syncOutbox)..where(
+          (r) =>
+              matches(r) &
+              r.sequence.isSmallerOrEqualValue(expected.pendingThrough),
+        ))
+        .go();
+    final revision = expected.remoteRevision;
+    final now = DateTime.now().toUtc();
+    final deletedOnServer = expected.remoteDeleted;
+    final sendLocal = keepLocal && !deletedOnServer;
+    final deleting = sendLocal && expected.localDeleted;
+    final deletedAt = deletedOnServer
+        ? expected.remoteUpdatedAt
+        : deleting
+        ? now
+        : null;
+    final grammar = sendLocal
+        ? expected.grammarId
+        : (remote['grammar_id'] as String? ?? expected.grammarId);
+    final content = sendLocal ? expected.localContent : expected.remoteContent;
+    final updated = sendLocal ? now : expected.remoteUpdatedAt;
+    await database
+        .into(database.localNotes)
+        .insertOnConflictUpdate(
+          LocalNotesCompanion.insert(
+            namespace: namespace,
+            ownerId: ownerId,
+            noteId: noteId,
+            grammarId: grammar,
+            content: content,
+            updatedAt: updated,
+            deletedAt: Value(deletedAt),
+            serverRevision: Value(revision),
+          ),
+        );
+    if (sendLocal) {
+      await _enqueue(
+        'notes',
+        noteId,
+        {
+          'id': noteId,
+          'user_id': ownerId,
+          'grammar_id': grammar,
+          'content': content,
+          'updated_at': now.toIso8601String(),
+          'deleted_at': deletedAt?.toIso8601String(),
+        },
+        baseRevision: revision,
+        operationType: deleting ? 'delete' : 'upsert',
+      );
+    } else if (keepLocal && deletedOnServer && !expected.localDeleted) {
+      // A deleted ID is terminal. Only an explicit "save as new" creates a copy.
+      await saveNote(
+        Note(
+          id: _uuid.v4(),
+          grammarId: expected.grammarId,
+          content: expected.localContent,
+          updatedAt: now,
+        ),
+      );
+    }
+  });
 
   Future<void> simulateNoteConflict(Note note, {String? remoteContent}) =>
       database.transaction(() async {
