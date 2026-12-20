@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 
 import 'package:flutter/material.dart' show ThemeMode;
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show MethodChannel, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -101,6 +101,39 @@ final analyzeGrammarSentenceProvider = Provider<AnalyzeGrammarSentence?>((ref) {
   final repo = ref.watch(grammarAnalysisRepositoryProvider);
   if (repo == null) return null;
   return AnalyzeGrammarSentence(repo, ref.watch(grammarRepositoryProvider));
+});
+
+// Shared native bridge. An unsupported OS, missing handler or failed
+// subscription leaves connectivity unknown. No synthetic online state.
+final validatedNetworkProvider = StreamProvider.autoDispose<bool?>((ref) {
+  const channel = MethodChannel('app.bunly.bunly/speech');
+  final events = StreamController<bool?>();
+  var receivedChange = false;
+  channel.setMethodCallHandler((call) async {
+    if (call.method == 'networkChanged' && !events.isClosed) {
+      receivedChange = true;
+      events.add(call.arguments as bool?);
+    }
+  });
+  Future<void> start() async {
+    bool? initial;
+    try {
+      initial = await channel.invokeMethod<bool>('observeNetwork');
+    } catch (_) {
+      initial = null;
+    }
+    if (!receivedChange && !events.isClosed) events.add(initial);
+  }
+
+  unawaited(start());
+  ref.onDispose(() {
+    channel.setMethodCallHandler(null);
+    unawaited(events.close());
+    unawaited(
+      channel.invokeMethod<void>('stopObservingNetwork').catchError((_) {}),
+    );
+  });
+  return events.stream;
 });
 
 final analysisQuotaProvider = FutureProvider.autoDispose<AnalysisQuotaStatus?>((

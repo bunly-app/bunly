@@ -4,6 +4,10 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -16,11 +20,59 @@ class MainActivity : FlutterActivity() {
 
     private var pendingSpeechResult: MethodChannel.Result? = null
 
+    private var observer: ConnectivityManager.NetworkCallback? = null
+
+    private fun stopObserving() {
+        val previous = observer ?: return
+        observer = null
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        runCatching { manager.unregisterNetworkCallback(previous) }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        stopObserving()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    // null = unavailable signal, false = no validated default network.
+    private fun observeNetwork(channel: MethodChannel): Boolean? {
+        stopObserving()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val listener = object : ConnectivityManager.NetworkCallback() {
+            private fun publish(value: Boolean?) {
+                runOnUiThread {
+                    if (observer === this) channel.invokeMethod("networkChanged", value)
+                }
+            }
+            override fun onAvailable(network: Network) = publish(null)
+            override fun onLost(network: Network) = publish(false)
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                publish(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+            }
+        }
+        return try {
+            observer = listener
+            manager.registerDefaultNetworkCallback(listener)
+            val active = manager.activeNetwork ?: return false
+            manager.getNetworkCapabilities(active)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } catch (_: RuntimeException) {
+            stopObserving()
+            null
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SPEECH_CHANNEL)
-            .setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SPEECH_CHANNEL)
+        channel.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "observeNetwork" -> result.success(observeNetwork(channel))
+                    "stopObservingNetwork" -> {
+                        stopObserving()
+                        result.success(null)
+                    }
                     "listenJapanese" -> {
                         if (pendingSpeechResult != null) {
                             result.error(

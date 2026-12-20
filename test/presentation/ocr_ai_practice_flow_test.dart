@@ -105,6 +105,149 @@ Future<void> _revealAndTap(
 }
 
 void main() {
+  final ai = find.byKey(const ValueKey('sentence-primary-cta'));
+  final local = find.byKey(const ValueKey('sentence-offline-ai-cta'));
+  final input = find.byKey(const ValueKey('sentence-input'));
+  bool enabled(WidgetTester tester, Finder finder) =>
+      tester.widget<ButtonStyleButton>(finder).onPressed != null;
+  Future<ProviderContainer> mountReview(
+    WidgetTester tester,
+    FakeGrammarAnalysisRepository repo, {
+    Stream<bool?>? network,
+  }) async {
+    tester.view.physicalSize = const Size(480, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          configProvider.overrideWithValue(const AppConfig(connected: true)),
+          userProvider.overrideWith(
+            (ref) => Stream.value(const AppUser('A', 'a@example.test')),
+          ),
+          grammarRepositoryProvider.overrideWithValue(_CuratedCatalog()),
+          grammarAnalysisRepositoryProvider.overrideWithValue(repo),
+          if (network != null)
+            validatedNetworkProvider.overrideWith((ref) => network),
+        ],
+        child: MaterialApp(
+          theme: bunlyTheme(Brightness.light),
+          home: const SentenceReviewScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return ProviderScope.containerOf(tester.element(input));
+  }
+
+  AnalysisQuotaStatus blocked({bool entitled = true}) => AnalysisQuotaStatus(
+    hasEntitlement: entitled,
+    dailyLimit: 1,
+    usedToday: 1,
+    reservedToday: 0,
+    remainingQuota: 0,
+    resetAtUtc: DateTime.utc(2027),
+  );
+
+  testWidgets(
+    'normalized input boundaries retain the complete draft and gate both actions',
+    (tester) async {
+      final repo = FakeGrammarAnalysisRepository();
+      await mountReview(tester, repo);
+      for (final count in [0, 1, 1000, 1001, 2000, 2001]) {
+        final value = count == 0 ? ' \r\n ' : '日' * count;
+        await tester.enterText(input, value);
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(input).controller!.text, value);
+        expect(enabled(tester, ai), count > 0 && count <= 1000);
+        expect(enabled(tester, local), count > 0 && count <= 2000);
+      }
+      expect(find.textContaining('Hãy rút ngắn'), findsOneWidget);
+      await tester.enterText(input, ' ${'😀' * 998}\r\n日 ');
+      await tester.pumpAndSettle();
+      expect(enabled(tester, ai), isTrue);
+      await tester.enterText(input, '${'あ' * 999}か\u3099');
+      await tester.pumpAndSettle();
+      expect(enabled(tester, ai), isFalse);
+      expect(repo.submittedRequests, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'known quota or denied entitlement prioritizes local and never submits',
+    (tester) async {
+      final repo = FakeGrammarAnalysisRepository(initialQuota: blocked());
+      final scope = await mountReview(tester, repo);
+      await tester.enterText(input, '日本語');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Đã hết lượt AI'), findsOneWidget);
+      expect(tester.getTopLeft(local).dy, lessThan(tester.getTopLeft(ai).dy));
+      expect(enabled(tester, ai), isFalse);
+      expect(enabled(tester, local), isTrue);
+      await tester.tap(ai);
+      repo.quota = blocked(entitled: false);
+      scope.invalidate(analysisQuotaProvider);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('chưa có quyền'), findsOneWidget);
+      expect(enabled(tester, ai), isFalse);
+      expect(repo.submittedRequests, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'unknown quota and network stay distinct from offline; reconnect never sends',
+    (tester) async {
+      final network = StreamController<bool?>();
+      addTearDown(network.close);
+      final repo = FakeGrammarAnalysisRepository()
+        ..quotaError = TimeoutException('quota');
+      await mountReview(tester, repo, network: network.stream);
+      await tester.enterText(input, '日本語');
+      await tester.pumpAndSettle();
+      expect(enabled(tester, ai), isTrue);
+      network.add(false);
+      await tester.pumpAndSettle();
+      expect(enabled(tester, ai), isFalse);
+      expect(enabled(tester, local), isTrue);
+      expect(find.textContaining('Cần kết nối mạng'), findsOneWidget);
+      await tester.tap(ai);
+      network.add(true);
+      await tester.pumpAndSettle();
+      expect(enabled(tester, ai), isTrue);
+      expect(repo.submittedRequests, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'timeout keeps one ID at quota zero until normalized text changes',
+    (tester) async {
+      final repo = FakeGrammarAnalysisRepository(
+        onAnalyze: (id, text) async {
+          throw AnalysisException(AnalysisFailureKind.timeout, requestId: id);
+        },
+      );
+      final scope = await mountReview(tester, repo);
+      await tester.enterText(input, ' 日本語 ');
+      await tester.pumpAndSettle();
+      await tester.tap(ai);
+      await tester.tap(ai);
+      await tester.pumpAndSettle();
+      expect(repo.submittedRequests, hasLength(1));
+      repo.quota = blocked();
+      scope.invalidate(analysisQuotaProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('Kiểm tra lại kết quả AI'), findsOneWidget);
+      await tester.tap(ai);
+      await tester.pumpAndSettle();
+      expect(repo.submittedRequests, hasLength(2));
+      expect(repo.submittedRequests.first, repo.submittedRequests.last);
+      await tester.enterText(input, '別の文');
+      await tester.pumpAndSettle();
+      expect(enabled(tester, ai), isFalse);
+      expect(find.text('Kiểm tra lại kết quả AI'), findsNothing);
+    },
+  );
   testWidgets(
     'OCR empty warning, editable draft, timeout/processing retry with identical request_id, live AI highlight and save note',
     (tester) async {

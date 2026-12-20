@@ -30,7 +30,25 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
   bool scanning = false;
   bool listening = false;
   bool submitting = false;
-  bool pendingProcessing = false;
+  String? _pendingText;
+  bool get pendingProcessing =>
+      _pendingText == normalizeAnalysisText(text.text);
+  bool _quotaDenied = false;
+  int _session = 0;
+
+  bool get _busy => submitting || scanning || listening;
+  bool _validLength(int max) {
+    final count = normalizeAnalysisText(text.text).runes.length;
+    return count > 0 && count <= max && !hasUnpairedSurrogates(text.text);
+  }
+
+  bool _aiAllowed(AnalysisQuotaStatus? quota, bool offline) =>
+      !offline &&
+      _validLength(analysisMaxCodepoints) &&
+      (pendingProcessing ||
+          (!_quotaDenied &&
+              (quota == null ||
+                  (quota.hasEntitlement && quota.remainingQuota > 0))));
   bool ocrApplied = false;
   bool voiceApplied = false;
   OcrDraft? lastOcrDraft;
@@ -54,13 +72,16 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
   }
 
   void _resetForOwner(String? newOwnerId) {
+    _session++;
+    _pendingText = null;
+    _quotaDenied = false;
     _ownerId = newOwnerId;
     text.text = widget.initialText;
     _requestSession.reset();
     scanning = false;
     listening = false;
     submitting = false;
-    pendingProcessing = false;
+
     ocrApplied = false;
     voiceApplied = false;
     lastOcrDraft = null;
@@ -81,22 +102,21 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
     setState(() {
       error = null;
       ocrWarning = null;
-      pendingProcessing = false;
     });
   }
 
   Future<void> _scanOcr(OcrSource source) async {
-    if (scanning || listening || submitting) return;
+    if (_busy) return;
+    final session = _session;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       scanning = true;
       error = null;
       ocrWarning = null;
-      pendingProcessing = false;
     });
     try {
       final draft = await ref.read(scanJapaneseTextProvider)(source);
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       if (draft == null) {
         return;
       }
@@ -114,36 +134,35 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
         voiceApplied = false;
         lastOcrDraft = draft;
         lastSpeechDraft = null;
-        _requestSession.reset();
       });
     } on OcrException catch (e) {
-      if (mounted) {
+      if (mounted && session == _session) {
         setState(() => ocrWarning = e.message);
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && session == _session) {
         setState(
           () => ocrWarning =
               'Chưa thể đọc ảnh trên thiết bị lúc này. Bạn vẫn có thể nhập câu thủ công.',
         );
       }
     } finally {
-      if (mounted) setState(() => scanning = false);
+      if (mounted && session == _session) setState(() => scanning = false);
     }
   }
 
   Future<void> _listenVoice() async {
-    if (scanning || listening || submitting) return;
+    if (_busy) return;
+    final session = _session;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       listening = true;
       error = null;
       ocrWarning = null;
-      pendingProcessing = false;
     });
     try {
       final draft = await ref.read(listenJapaneseSpeechProvider)();
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       if (draft == null) {
         return;
       }
@@ -154,49 +173,63 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
         ocrApplied = false;
         lastSpeechDraft = draft;
         lastOcrDraft = null;
-        _requestSession.reset();
       });
     } on SpeechException catch (e) {
-      if (mounted) {
+      if (mounted && session == _session) {
         setState(() => ocrWarning = e.message);
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && session == _session) {
         setState(
           () => ocrWarning =
               'Chưa thể nhận diện giọng nói lúc này. Bạn vẫn có thể nhập tay hoặc quét ảnh.',
         );
       }
     } finally {
-      if (mounted) setState(() => listening = false);
+      if (mounted && session == _session) setState(() => listening = false);
     }
   }
 
-  Future<void> _analyzeAi() async {
+  Future<void> _analyzeAi({required bool retry}) async {
+    // A fast failure can change the action before its new label is painted.
+    if (retry != pendingProcessing) return;
     final useCase = ref.read(analyzeGrammarSentenceProvider);
-    if (useCase == null || submitting || scanning) return;
+    if (useCase == null ||
+        _busy ||
+        !ref.read(configProvider).connected ||
+        !_aiAllowed(
+          ref.read(analysisQuotaProvider).valueOrNull,
+          ref.read(validatedNetworkProvider).valueOrNull == false,
+        )) {
+      return;
+    }
+    final session = _session;
+    final draft = text.text;
+    final normalized = normalizeAnalysisText(draft);
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       submitting = true;
       error = null;
-      pendingProcessing = false;
     });
     try {
-      final requestId = _requestSession.resolveIdForText(text.text, _uuid.v4);
+      if (_pendingText != normalized) _pendingText = null;
+      final requestId = _requestSession.resolveIdForText(draft, _uuid.v4);
       GrammarAnalysisResult result;
       try {
-        result = await useCase(draftText: text.text, requestId: requestId);
+        result = await useCase(draftText: draft, requestId: requestId);
       } on AnalysisException catch (e) {
         if (e.kind == AnalysisFailureKind.processing) {
           // Single bounded retry with the exact same idempotency request_id.
           await Future<void>.delayed(const Duration(milliseconds: 1400));
-          if (!mounted) return;
-          result = await useCase(draftText: text.text, requestId: requestId);
+          if (!mounted || session != _session) return;
+          if (ref.read(validatedNetworkProvider).valueOrNull == false) rethrow;
+          result = await useCase(draftText: draft, requestId: requestId);
         } else {
           rethrow;
         }
       }
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
+      _pendingText = null;
       _requestSession.reset();
       ref.invalidate(analysisQuotaProvider);
       await Navigator.of(context).push(
@@ -206,9 +239,9 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
         ),
       );
     } on FormatException catch (e) {
-      if (mounted) setState(() => error = e.message);
+      if (mounted && session == _session) setState(() => error = e.message);
     } on AnalysisException catch (e) {
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       if (e.kind == AnalysisFailureKind.quotaExceeded ||
           e.kind == AnalysisFailureKind.requestConflict) {
         ref.invalidate(analysisQuotaProvider);
@@ -219,22 +252,28 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
       }
       setState(() {
         error = e.message;
-        pendingProcessing = e.kind == AnalysisFailureKind.processing;
+        _pendingText =
+            e.kind == AnalysisFailureKind.processing ||
+                e.kind == AnalysisFailureKind.timeout
+            ? normalized
+            : null;
+        if (e.kind == AnalysisFailureKind.quotaExceeded) _quotaDenied = true;
       });
     } catch (_) {
-      if (mounted) {
+      if (mounted && session == _session) {
         setState(
           () => error =
               'Chưa hoàn tất phân tích câu. Bản nháp vẫn được giữ nguyên để bạn thử lại.',
         );
       }
     } finally {
-      if (mounted) setState(() => submitting = false);
+      if (mounted && session == _session) setState(() => submitting = false);
     }
   }
 
   Future<void> previewLocal() async {
-    if (submitting || scanning) return;
+    if (_busy || !_validLength(2000)) return;
+    final session = _session;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       submitting = true;
@@ -242,7 +281,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
     });
     try {
       final result = await ref.read(previewSentenceProvider)(text.text);
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) =>
@@ -250,13 +289,13 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
         ),
       );
     } on FormatException catch (e) {
-      if (mounted) setState(() => error = e.message);
+      if (mounted && session == _session) setState(() => error = e.message);
     } catch (_) {
-      if (mounted) {
+      if (mounted && session == _session) {
         setState(() => error = 'Chưa đọc được kho ví dụ. Bạn có thể thử lại.');
       }
     } finally {
-      if (mounted) setState(() => submitting = false);
+      if (mounted && session == _session) setState(() => submitting = false);
     }
   }
 
@@ -283,6 +322,18 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
         ? ref.watch(analysisQuotaProvider)
         : const AsyncData<AnalysisQuotaStatus?>(null);
 
+    final offline =
+        isAiConnected &&
+        ref.watch(validatedNetworkProvider).valueOrNull == false;
+    if (isAiConnected) {
+      ref.listen(analysisQuotaProvider, (_, next) {
+        final result = next.asData?.value;
+        if (result != null) {
+          final denied = !result.hasEntitlement || result.remainingQuota <= 0;
+          if (_quotaDenied != denied) setState(() => _quotaDenied = denied);
+        }
+      });
+    }
     final colors = Theme.of(context).colorScheme;
     final tones = BunlyTones.of(context);
     final samples = catalog.hasValue && !catalog.hasError && !catalog.isLoading
@@ -292,14 +343,10 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
               .toList()
         : const <String>[];
     final charCount = normalizeAnalysisText(text.text).runes.length;
-    final busy = submitting || scanning || listening;
-    final status = quota.asData?.value;
-    final preferLocal =
-        !quota.isLoading &&
-        !quota.hasError &&
-        status != null &&
-        status.hasEntitlement &&
-        status.remainingQuota == 0;
+    final busy = _busy;
+    final canPreview = _validLength(2000);
+    final canAnalyze = _aiAllowed(quota.valueOrNull, offline);
+    final preferLocal = isAiConnected && !canAnalyze;
     final theme = Theme.of(context);
     final caption = theme.textTheme.labelMedium?.copyWith(
       color: colors.onSurfaceVariant,
@@ -308,12 +355,13 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
       fontSize: 18,
       fontWeight: FontWeight.w700,
     );
+    final retry = pendingProcessing;
     final primaryAction = FilledButton.icon(
       key: const ValueKey('sentence-primary-cta'),
-      onPressed: busy
+      onPressed: busy || !(isAiConnected ? canAnalyze : canPreview)
           ? null
           : isAiConnected
-          ? _analyzeAi
+          ? () => _analyzeAi(retry: retry)
           : previewLocal,
       style: preferLocal
           ? FilledButton.styleFrom(
@@ -347,7 +395,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
     );
     final localAction = TextButton.icon(
       key: const ValueKey('sentence-offline-ai-cta'),
-      onPressed: busy ? null : previewLocal,
+      onPressed: busy || !canPreview ? null : previewLocal,
       icon: const Icon(Icons.find_in_page_outlined, size: 18),
       style: preferLocal ? theme.filledButtonTheme.style : null,
       label: const Text('Gợi ý ngữ pháp trên máy', textAlign: TextAlign.center),
@@ -364,6 +412,11 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (offline)
+          Semantics(
+            liveRegion: true,
+            child: const Text('Cần kết nối mạng để phân tích AI.'),
+          ),
         if (error != null)
           Container(
             margin: const EdgeInsets.only(bottom: 10),
@@ -539,7 +592,6 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                     enabled: !busy,
                     minLines: 3,
                     maxLines: 7,
-                    maxLength: 2000,
                     style: const TextStyle(fontSize: 20, height: 1.5),
                     decoration: const InputDecoration(
                       hintText: 'Câu tiếng Nhật…',
@@ -547,7 +599,6 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                     ),
                     onChanged: (_) => setState(() {
                       error = null;
-                      pendingProcessing = false;
                     }),
                   ),
                   const SizedBox(height: 8),
@@ -603,8 +654,6 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                                   offset: text.text.length,
                                 );
                                 error = null;
-                                pendingProcessing = false;
-                                _requestSession.reset();
                               }),
                       ),
                     ],
@@ -633,8 +682,6 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                                   offset: text.text.length,
                                 );
                                 error = null;
-                                pendingProcessing = false;
-                                _requestSession.reset();
                               }),
                       ),
                     ],
@@ -679,7 +726,6 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                               : () => setState(() {
                                   text.text = widget.initialText;
                                   error = null;
-                                  pendingProcessing = false;
                                 }),
                           icon: const Icon(Icons.undo, size: 16),
                           label: const Text('Khôi phục câu ban đầu'),
@@ -694,8 +740,6 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                                   lastOcrDraft = null;
                                   error = null;
                                   ocrWarning = null;
-                                  pendingProcessing = false;
-                                  _requestSession.reset();
                                 });
                                 focus.requestFocus();
                               },
@@ -775,7 +819,6 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                                   lastOcrDraft = null;
                                   error = null;
                                   ocrWarning = null;
-                                  pendingProcessing = false;
                                 }),
                         ),
                       ),
@@ -1104,7 +1147,7 @@ class _QuotaBanner extends StatelessWidget {
               ? 'AI còn ${status.remainingQuota}/${status.dailyLimit} lượt'
               : 'Đã hết lượt AI';
           final text = !status.hasEntitlement
-              ? 'Tài khoản chưa được cấp hạn mức AI.'
+              ? 'Tài khoản chưa có quyền dùng AI.'
               : '$remaining$reserved$resetText';
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
