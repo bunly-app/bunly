@@ -263,7 +263,8 @@ List<CuratedPracticeQuestion> selectCuratedPracticeQuestions({
         ..sort((a, b) {
           final aDue = a.dueAt ?? DateTime.utc(1970);
           final bDue = b.dueAt ?? DateTime.utc(1970);
-          return aDue.compareTo(bDue);
+          final cmp = aDue.compareTo(bDue);
+          return cmp == 0 ? a.grammarId.compareTo(b.grammarId) : cmp;
         });
       for (var i = 0; i < sortedDue.length; i++) {
         dueOrder[sortedDue[i].grammarId] = i;

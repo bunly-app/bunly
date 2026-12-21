@@ -103,33 +103,10 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                       height: 1.35,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Ý NGHĨA NGỮ PHÁP',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: colors.secondary,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.6,
-                              ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${point.level} · ${point.meaning}',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
+                  const SizedBox(height: 6),
+                  Text(
+                    point.meaning,
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ],
               ),
@@ -146,61 +123,24 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
               ],
               LearningSection(
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.auto_stories_outlined,
-                        size: 20,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Công thức cấu trúc',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      point.formula,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.primary,
-                      ),
+                  Text(
+                    'Cách dùng',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
+                  const SizedBox(height: 10),
+                  Text(
+                    point.formula,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colors.primary,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Cách dùng',
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          point.usage,
-                          style: TextStyle(color: colors.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    point.usage,
+                    style: TextStyle(color: colors.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -246,7 +186,7 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                           PracticeSetupScreen(initialGrammarId: point.id),
                     ),
                   ),
-                  icon: const Icon(Icons.fitness_center),
+                  icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('Luyện tập mẫu này'),
                 ),
               ],
@@ -272,7 +212,7 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Ghi chú lưu ngay trên thiết bị. Ở chế độ kết nối, hệ thống tự động đồng bộ khi có mạng.',
+                    'Ghi chú được lưu trên thiết bị.',
                     style: TextStyle(color: colors.onSurfaceVariant),
                   ),
                   const SizedBox(height: 14),

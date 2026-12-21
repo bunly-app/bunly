@@ -96,7 +96,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         } else {
           setState(
             () => previewNotice =
-                'Dữ liệu hợp lệ. Bản hiện tại đang chạy ngoại tuyến nên chưa kết nối máy chủ đăng nhập Supabase.',
+                'Đây là bản xem thử. Thông tin đăng nhập chưa được gửi.',
           );
         }
       } on FormatException catch (e) {
@@ -144,7 +144,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
     return Scaffold(
       appBar: widget.previewMode
-          ? AppBar(title: const Text('Giao diện xác thực'))
+          ? AppBar(title: const Text('Xem thử tài khoản'))
           : null,
       body: SafeArea(
         child: Center(
@@ -185,7 +185,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Xem trước luồng S01–S04 · Chưa kết nối máy chủ Supabase',
+                                'Bản xem thử · Không gửi thông tin đăng nhập',
                                 style: Theme.of(context).textTheme.labelSmall
                                     ?.copyWith(color: colors.onSurfaceVariant),
                               ),
@@ -195,12 +195,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                       const SizedBox(height: 16),
                     ],
-                    BunlyBrand(
-                      subtitle: register
-                          ? 'Lưu sổ học cá nhân và theo dõi tiến độ chính xác.'
-                          : 'Hiểu câu Nhật, luyện để dùng được.',
-                    ),
-                    const SizedBox(height: 18),
+                    const Center(child: BunlyWordmark()),
+                    const SizedBox(height: 24),
                     Text(
                       register ? 'Tạo tài khoản' : 'Đăng nhập',
                       textAlign: TextAlign.center,
@@ -224,13 +220,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       decoration: const InputDecoration(
                         hintText: 'hocvien@bunly.edu.vn',
                         prefixIcon: Icon(Icons.mail_outline),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Giữ nguyên email đã nhập khi có lỗi để bạn chỉnh sửa nhanh.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -315,13 +304,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                     ),
                     if (register) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Cho phép dán mật khẩu từ trình quản lý mật khẩu.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
                       const SizedBox(height: 14),
                       Text(
                         'Xác nhận mật khẩu',
@@ -499,7 +481,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           Icons.mark_email_unread_outlined,
                           size: 18,
                         ),
-                        label: const Text('Xem màn hình xác nhận email (S03)'),
+                        label: const Text('Xem thử xác nhận email'),
                       ),
                   ],
                 ),

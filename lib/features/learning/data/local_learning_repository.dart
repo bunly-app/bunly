@@ -456,7 +456,10 @@ class LocalLearningRepository
   @override
   Stream<LearningSummary> watchSummary() =>
       (database.select(database.personalRecords)..where(
-            (r) => r.namespace.equals(namespace) & r.ownerId.equals(ownerId),
+            (r) =>
+                r.namespace.equals(namespace) &
+                r.ownerId.equals(ownerId) &
+                r.entityTable.isIn(const ['saved_grammar', 'progress']),
           ))
           .watch()
           .map((rows) {

@@ -1,0 +1,283 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  color-scheme: light dark;
+  --ink: #183930;
+  --soft: #dfebe1;
+  --paper: #faf8f1;
+  --accent: #095743;
+  --on: #fff;
+  --error: #973819;
+}
+body {
+  max-width: 1120px;
+  margin: auto;
+  padding: 0 5%;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    17px/1.55 "Segoe UI",
+    sans-serif;
+}
+header,
+footer {
+  padding: 22px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+header {
+  border-bottom: 1px solid var(--soft);
+}
+strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.65px;
+  color: var(--accent);
+}
+strong img {
+  border-radius: 10px;
+}
+.turn {
+  color: var(--accent);
+  font-weight: 650;
+  font-size: 15px;
+  padding-bottom: 12px;
+  border-bottom: 5px solid var(--accent);
+}
+main {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8%;
+  align-items: center;
+  min-height: 74vh;
+  min-height: 74dvh;
+  padding: 36px 0;
+}
+h1,
+h2 {
+  line-height: 1.16;
+  letter-spacing: -0.035em;
+  margin: 14px 0;
+}
+h1 {
+  font-size: clamp(29px, 3.5vw, 44px);
+}
+label,
+footer,
+span {
+  font-size: 15px;
+  font-weight: 550;
+}
+aside {
+  background: var(--soft);
+  padding: 8%;
+  border-radius: 18px;
+}
+
+.print {
+  display: block;
+  width: 100%;
+  margin: 16px 0 22px;
+  border-radius: 14px;
+}
+[hidden] {
+  display: none !important;
+}
+section,
+aside,
+form,
+input,
+button {
+  min-width: 0;
+}
+body {
+  overflow-wrap: anywhere;
+}
+input {
+  background: var(--paper);
+  color: var(--ink);
+}
+#code {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: clamp(2px, 1.25vw, 6px);
+}
+.caption {
+  font-size: 14px;
+}
+#message:empty,
+#example:empty {
+  display: none;
+}
+#message:not(:empty) {
+  padding: 12px 16px;
+  border-left: 3px solid currentColor;
+  background: var(--soft);
+  border-radius: 0 12px 12px 0;
+}
+.staff,
+#example:not(:empty) {
+  background: var(--soft);
+  padding: 16px;
+  border-radius: 0 16px 16px 16px;
+}
+.staff p {
+  margin: 6px 0 0;
+}
+[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  margin-right: 12px;
+  vertical-align: middle;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes enter {
+  from {
+    opacity: 0.3;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #done:not([hidden]),
+  #lesson:not([hidden]),
+  #example:not(:empty) {
+    animation: enter 0.2s ease-out;
+  }
+  button:active {
+    transform: translateY(1px);
+  }
+}
+input,
+button {
+  display: block;
+  width: 100%;
+  font: inherit;
+  min-height: 48px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--accent);
+  margin: 10px 0;
+}
+aside [lang="ja"] {
+  font-size: inherit;
+}
+[lang="ja"] {
+  font-family: "Yu Gothic", Meiryo, sans-serif;
+  font-size: 22px;
+}
+button {
+  font-weight: 650;
+  cursor: pointer;
+  background: var(--accent);
+  color: var(--on);
+  transition: filter 0.15s;
+}
+button:enabled:hover {
+  filter: brightness(1.15);
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.link {
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  text-decoration: underline;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+#message {
+  color: var(--error);
+}
+@media (max-width: 839px) {
+  main {
+    display: block;
+    padding: 18px 0;
+  }
+  aside {
+    padding: 18px;
+    margin-bottom: 16px;
+    display: flow-root;
+  }
+  .print {
+    float: right;
+    margin: 0 0 6px 10px;
+    width: 32%;
+    max-width: 140px;
+    border-radius: 8px;
+  }
+  aside p {
+    margin: 0;
+  }
+  h2 {
+    font-size: 21px;
+  }
+  header,
+  footer {
+    padding: 12px 0;
+  }
+  aside h2 {
+    margin: 6px 0;
+  }
+  .turn {
+    border-bottom: 0;
+    padding: 0;
+  }
+  #lesson h1 {
+    margin: 8px 0;
+  }
+  #lesson p {
+    margin: 8px 0;
+  }
+}
+@media (max-height: 540px) and (max-width: 839px) {
+  aside .print,
+  aside span,
+  aside h2 {
+    display: none;
+  }
+  aside {
+    padding: 10px;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ebf6e9;
+    --paper: #14221d;
+    --soft: #253b31;
+    --accent: #a1e3c4;
+    --on: #16342c;
+    --error: #ffb49a;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [aria-busy="true"]::before {
+    animation: none;
+  }
+  button {
+    transition: none;
+  }
+}

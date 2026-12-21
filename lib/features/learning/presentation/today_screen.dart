@@ -3,9 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../analysis/presentation/sentence_review_screen.dart';
-import '../../grammar/domain/grammar_point.dart';
+import '../../practice/domain/daily_lesson.dart';
 import '../../practice/domain/practice_engine.dart';
-import '../../practice/domain/practice_storage.dart';
+import '../../practice/presentation/scene_screen.dart';
+
 import '../../practice/presentation/practice_screen.dart';
 import '../domain/personal_repository.dart';
 import 'learning_widgets.dart';
@@ -20,21 +21,40 @@ class TodayScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final overview = ref.watch(learningOverviewProvider);
     final profile = ref.watch(profileProvider);
-    final config = ref.watch(configProvider);
+
     final dueAsync = ref.watch(dueReviewStatesProvider);
     final questionsAsync = ref.watch(cachedQuestionsProvider);
     final attemptsAsync = ref.watch(practiceAttemptsProvider);
 
-    final dueStates = dueAsync.valueOrNull ?? const <ReviewStateEntry>[];
-    final cachedQuestions =
-        questionsAsync.valueOrNull ?? const <CuratedPracticeQuestion>[];
-    final attempts =
-        attemptsAsync.valueOrNull ?? const <PracticeAttemptEntry>[];
-
+    final checkpoint = ref.watch(checkpointProvider);
+    final states = [
+      profile,
+      dueAsync,
+      questionsAsync,
+      attemptsAsync,
+      checkpoint,
+    ];
+    if (states.any((s) => s.hasError)) {
+      return LearningError(
+        message: 'Chưa đọc được bài học.',
+        onRetry: () {
+          ref.invalidate(profileProvider);
+          ref.invalidate(dueReviewStatesProvider);
+          ref.invalidate(cachedQuestionsProvider);
+          ref.invalidate(practiceAttemptsProvider);
+          ref.invalidate(checkpointProvider);
+        },
+      );
+    }
+    if (states.any((s) => s.isLoading)) {
+      return const _TodaySkeleton();
+    }
+    final bank = questionsAsync.requireValue;
+    final level = profile.requireValue.level;
+    final resume = checkpoint.requireValue;
     final colors = Theme.of(context).colorScheme;
-
     return overview.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const _TodaySkeleton(),
       error: (_, _) => LearningError(
         message: 'Chưa đọc được nội dung học hôm nay.',
         onRetry: () {
@@ -43,451 +63,319 @@ class TodayScreen extends ConsumerWidget {
         },
       ),
       data: (data) {
-        final review = data.withStatus(LearningStatus.review);
-        final learning = data.withStatus(LearningStatus.learning);
-        final pointById = <String, GrammarPoint>{
-          for (final p in data.points) p.id: p,
-        };
-        final duePoints = [
-          for (final state in dueStates)
-            if (pointById[state.grammarId] != null)
-              (pointById[state.grammarId]!, state),
-        ];
-        final dueQuestions = selectCuratedPracticeQuestions(
-          bank: cachedQuestions,
-          source: PracticeSessionSource.dueSrs,
-          catalogById: pointById,
-          dueReviewStates: dueStates,
-          attempts: attempts,
-          maxQuestions: 10,
+        final catalog = {for (final p in data.points) p.id: p};
+        final lesson = chooseLesson(
+          level: level,
+          resume: resume != null,
+          bank: bank,
+          catalog: catalog,
+          due: dueAsync.requireValue,
+          attempts: attemptsAsync.requireValue,
+          marked: data.withStatus(LearningStatus.review).map((p) => p.id),
         );
-        final anyDueTentative = dueStates.any((s) => s.isTentative);
+        final count = lesson.questions.length;
+        final first = catalog[lesson.questions.firstOrNull?.grammarId];
+        final (title, detail, cta) = switch (lesson.action) {
+          DailyAction.resume => (
+            'Xin phép bật flash',
+            resume!.contextLine,
+            'Học tiếp · 1 câu',
+          ),
+          DailyAction.scene => (
+            'Xin phép chụp ảnh',
+            'Bạn đang ở bảo tàng. Hỏi nhân viên xem bạn có được chụp tranh không.',
+            'Bắt đầu · 2 phút',
+          ),
+          DailyAction.due => (
+            '${dueAsync.requireValue.length} mẫu đến hạn ôn',
+            '${first?.pattern} · ${first?.meaning}',
+            'Ôn ngay ($count câu)',
+          ),
+          DailyAction.mistakes => (
+            'Thử lại câu bạn từng nhầm',
+            '${first?.pattern} · ${first?.meaning}',
+            'Thử lại · $count câu',
+          ),
+          DailyAction.marked => (
+            'Bạn đã chọn ôn',
+            '${first?.pattern} · ${first?.meaning}',
+            'Ôn ngay ($count câu)',
+          ),
+          DailyAction.practice => (
+            'Luyện ngữ pháp $level',
+            '${first?.pattern} · ${first?.meaning}',
+            'Luyện $count câu',
+          ),
+          DailyAction.browse => (
+            'Tìm một mẫu ngữ pháp',
+            'Chưa có bài luyện phù hợp trên máy.',
+            'Mở kho ngữ pháp',
+          ),
+        };
+        void open(Widget page) => Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => page),
+        );
+        final review = selectCuratedPracticeQuestions(
+          bank: bank,
+          source: PracticeSessionSource.byGrammar,
+          catalogById: catalog,
+          dueReviewStates: const [],
+          attempts: const [],
+          grammarId: data.points
+              .where((p) => p.pattern == '〜てもいい' && p.level == 'N5')
+              .firstOrNull
+              ?.id,
+          maxQuestions: 2,
+        );
+        void openScene() => open(
+          SceneScreen(
+            resume: resume,
+            review: review.isEmpty
+                ? null
+                : CuratedPracticeSessionScreen(
+                    questions: review,
+                    pool: bank,
+                    catalogById: catalog,
+                    source: PracticeSessionSource.byGrammar,
+                  ),
+          ),
+        );
+        void start() {
+          if (lesson.action == DailyAction.browse) {
+            onBrowse();
+            return;
+          }
+          if (count == 0) {
+            openScene();
+            return;
+          }
+          open(
+            CuratedPracticeSessionScreen(
+              questions: lesson.questions,
+              pool: bank,
+              catalogById: catalog,
+              source: lesson.source,
+            ),
+          );
+        }
 
         return LearningPage(
           storageKey: 'today',
           controller: scrollController,
           children: [
-            const PageHeading(
-              'Hôm nay',
-              'Một mẫu ngữ pháp, một bước học tiếp.',
+            LearningHeading(
+              'Hôm nay · ${first?.level ?? (resume != null ? 'N5' : level)}',
+              key: const ValueKey('daily-lesson'),
+              trailing: Text(
+                switch (lesson.action) {
+                  DailyAction.resume => 'Đang học',
+                  DailyAction.scene => 'Hội thoại',
+                  DailyAction.browse => 'Tra cứu mẫu',
+                  DailyAction.practice => 'Luyện tập',
+                  _ => 'Ôn tập',
+                },
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(color: colors.primary),
+              ),
             ),
-            profile.when(
-              data: (p) => Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: LearningNotice(
-                  title: 'Lộ trình ${p.level}',
-                  message:
-                      'Mục tiêu ${p.level} · ${p.dailyMinutes} phút mỗi ngày',
-                  icon: Icons.timer_outlined,
+            if (count == 0 && lesson.action != DailyAction.browse) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: SizedBox(
+                  height: (MediaQuery.sizeOf(context).shortestSide * 0.43)
+                      .clamp(105.0, 220.0),
+                  child: Semantics(
+                    image: true,
+                    label: 'Nhân viên bên tranh núi Phú Sĩ và máy ảnh',
+                    child: CustomPaint(painter: const GalleryPainter()),
+                  ),
                 ),
               ),
-              loading: () => const Padding(
-                padding: EdgeInsets.only(bottom: 16),
-                child: LinearProgressIndicator(),
-              ),
-              error: (_, _) => Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => ref.invalidate(profileProvider),
-                  child: const Text('Chưa đọc được mục tiêu. Thử lại'),
-                ),
-              ),
-            ),
-            LearningSection(
-              borderColor: colors.primary.withValues(alpha: 0.25),
-              borderWidth: 1.5,
-              children: [
-                if (dueStates.isNotEmpty) ...[
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: colors.error,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      Text(
-                        '${dueStates.length} mẫu đến hạn ôn (SRS)',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.errorContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Đến hạn SRS',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: colors.onErrorContainer,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    anyDueTentative
-                        ? 'Lịch ôn tạm tính trên máy (chờ máy chủ xác nhận khi đồng bộ).'
-                        : 'Lịch ôn ngắt quãng xác nhận từ máy chủ.',
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 8),
-                  for (final (point, _) in duePoints.take(3))
-                    Container(
-                      margin: const EdgeInsets.only(top: 8),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: GrammarEntry(
-                        point: point,
-                        status: data.summary.statusOf(point.id),
-                        saved: data.summary.saved.contains(point.id),
-                      ),
-                    ),
-                  if (duePoints.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      duePoints
-                          .take(3)
-                          .map(
-                            (pair) =>
-                                '${pair.$1.pattern}: ${formatSrsStageLabel(pair.$2.stage)}',
-                          )
-                          .join(' · '),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  if (dueQuestions.isNotEmpty)
-                    FilledButton.icon(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => CuratedPracticeSessionScreen(
-                            questions: dueQuestions,
-                            pool: cachedQuestions,
-                            catalogById: pointById,
-                            source: PracticeSessionSource.dueSrs,
-                          ),
-                        ),
-                      ),
-                      icon: const Icon(Icons.play_arrow),
-                      label: Text('Ôn ngay (${dueQuestions.length} câu)'),
-                    )
-                  else
-                    FilledButton.icon(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const PracticeSetupScreen(),
-                        ),
-                      ),
-                      icon: const Icon(Icons.fitness_center),
-                      label: const Text('Mở bài luyện tập'),
-                    ),
-                  if (review.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      'Ngoài ra, bạn tự đánh dấu ${review.length} mẫu ở trạng thái Cần ôn.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ] else ...[
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: review.isEmpty ? colors.primary : colors.error,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      Text(
-                        review.isEmpty
-                            ? 'Bắt đầu từ một câu quen thuộc'
-                            : '${review.length} mẫu bạn đánh dấu cần ôn',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: review.isEmpty
-                              ? colors.secondaryContainer
-                              : colors.errorContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          review.isEmpty ? 'Gợi ý hôm nay' : 'Ưu tiên 1',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: review.isEmpty
-                                    ? colors.onSecondaryContainer
-                                    : colors.onErrorContainer,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    review.isEmpty
-                        ? 'Mở kho, chọn một mẫu và lưu lại điều bạn muốn ghi nhớ.'
-                        : 'Đọc lại cách dùng và ghi chú của bạn. Đây là trạng thái tự đánh giá tách với lịch ôn SRS.',
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                  if (review.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    for (final point in review.take(3))
-                      Container(
-                        margin: const EdgeInsets.only(top: 8),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: GrammarEntry(
-                          point: point,
-                          status: LearningStatus.review,
-                          saved: data.summary.saved.contains(point.id),
-                        ),
-                      ),
-                  ],
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: onBrowse,
-                    icon: const Icon(Icons.menu_book_outlined),
-                    label: const Text('Mở kho ngữ pháp'),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 16),
-            if (learning.isNotEmpty) ...[
-              LearningSection(
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.history, size: 18, color: colors.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Mẫu đang học',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  for (final point in learning.take(2))
-                    Container(
-                      margin: const EdgeInsets.only(top: 8),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: GrammarEntry(
-                        point: point,
-                        status: LearningStatus.learning,
-                        saved: data.summary.saved.contains(point.id),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
             ],
-            if (review.isEmpty &&
-                learning.isEmpty &&
-                dueStates.isEmpty &&
-                data.points.isNotEmpty) ...[
-              LearningSection(
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.explore_outlined,
-                        size: 20,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Khám phá một mẫu ngữ pháp',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: GrammarEntry(
-                      point: data.points.first,
-                      status: data.summary.statusOf(data.points.first.id),
-                      saved: data.summary.saved.contains(data.points.first.id),
-                    ),
-                  ),
-                  if (data.points.first.examples.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    GrammarExamplePanel(
-                      example: data.points.first.examples.first,
-                    ),
-                  ],
-                ],
+            Text(
+              title,
+              style: Theme.of(
+                context,
+              ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 10),
+            Text(detail, style: Theme.of(context).textTheme.bodyLarge),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              key: const ValueKey('daily-start'),
+              onPressed: start,
+              icon: Icon(
+                lesson.action == DailyAction.browse
+                    ? Icons.search_rounded
+                    : Icons.arrow_forward_rounded,
               ),
-              const SizedBox(height: 16),
-            ],
+              iconAlignment: IconAlignment.end,
+              label: Text(cta),
+            ),
+            const SizedBox(height: 22),
             LearningSection(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
+                for (final (icon, label, run)
+                    in <(IconData, String, VoidCallback)>[
+                      if (count != 0 || lesson.action == DailyAction.browse)
+                        (
+                          Icons.forum_outlined,
+                          'Bảo tàng · Hội thoại N5',
+                          openScene,
+                        ),
+                      (
                         Icons.document_scanner_outlined,
-                        color: colors.primary,
+                        'Quét ảnh hoặc nhập câu',
+                        () => open(const SentenceReviewScreen()),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Học từ câu tiếng Nhật',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                      (
+                        Icons.tune_rounded,
+                        'Tùy chỉnh bài luyện',
+                        () => open(const PracticeSetupScreen()),
                       ),
+                    ])
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(icon, size: 22),
+                    title: Text(
+                      label,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Chụp ảnh hoặc nhập câu tiếng Nhật, chỉnh sửa bản nháp rồi phân tích ngữ pháp.',
-                ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const SentenceReviewScreen(),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      color: colors.onSurfaceVariant,
                     ),
+                    onTap: run,
                   ),
-                  icon: const Icon(Icons.document_scanner),
-                  label: const Text('Quét ảnh / nhập câu tiếng Nhật'),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  config.connected
-                      ? 'OCR chạy ngoại tuyến trên máy. Chỉ văn bản bạn xác nhận mới gửi tới AI để nhận diện ngữ pháp.'
-                      : 'OCR chạy ngoại tuyến trên máy và đối chiếu ví dụ cục bộ. Phân tích AI bật ở chế độ kết nối.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
               ],
-            ),
-            const SizedBox(height: 16),
-            LearningSection(
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.fitness_center_outlined,
-                      size: 20,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Luyện tập nhanh',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  cachedQuestions.isNotEmpty
-                      ? 'Ôn tập từ ${cachedQuestions.length} câu biên tập trên máy (hỗ trợ lịch ôn SRS và Sổ lỗi).'
-                      : 'Thử trắc nghiệm, điền khuyết, dịch và nói sẵn có trên thiết bị.',
-                  style: TextStyle(color: colors.onSurfaceVariant),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const PracticeSetupScreen(),
-                    ),
-                  ),
-                  icon: const Icon(Icons.fitness_center),
-                  label: const Text('Mở bài luyện tập'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.menu_book_outlined,
-                    size: 18,
-                    color: colors.secondary,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Mỗi cấu trúc chỉ thực sự ghi nhớ khi bạn lưu ít nhất 1 câu thật từ đời sống.',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: colors.secondary),
-                    ),
-                  ),
-                ],
-              ),
             ),
           ],
         );
       },
     );
   }
+}
+
+class _TodaySkeleton extends StatelessWidget {
+  const _TodaySkeleton();
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Đang tải bài hôm nay',
+    child: const LearningPage(
+      storageKey: 'today-loading',
+      children: [
+        SizedBox(
+          height: 48,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SkeletonBox(width: 150, height: 24),
+          ),
+        ),
+        SizedBox(height: 12),
+        SkeletonBox(height: 154, borderRadius: 18),
+        SizedBox(height: 20),
+        SkeletonBox(height: 30, highlighted: true),
+        SizedBox(height: 12),
+        SkeletonBox(height: 16),
+        SizedBox(height: 24),
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            SkeletonBox(height: 48, borderRadius: 12),
+            SizedBox.square(
+              dimension: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class GalleryPainter extends CustomPainter {
+  const GalleryPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final scale = (size.width / 360).clamp(0.0, size.height / 176);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xffefe2c9),
+    );
+    canvas.translate(
+      (size.width - 360 * scale) / 2,
+      (size.height - 176 * scale) / 2,
+    );
+    canvas.scale(scale);
+    void rect(double x, double y, double w, double h, int c) =>
+        canvas.drawRect(Rect.fromLTWH(x, y, w, h), Paint()..color = Color(c));
+    void circle(double x, double y, double r, int c) =>
+        canvas.drawCircle(Offset(x, y), r, Paint()..color = Color(c));
+    const green = 0xff134c41, cream = 0xfffff3d8, ink = 0xff193733;
+    rect(0, 0, 360, 176, 0xffefe2c9);
+    rect(233, 0, size.width / scale, 176, 0xffdfcfb3);
+    rect(20, 18, 196, 134, ink);
+    rect(24, 22, 188, 126, cream);
+    rect(33, 31, 170, 108, 0xff94c7be);
+    circle(79, 67, 22, 0xffd85531);
+    canvas.drawPath(
+      Path()
+        ..moveTo(36, 128)
+        ..lineTo(129, 56)
+        ..lineTo(143, 56)
+        ..lineTo(203, 114)
+        ..lineTo(203, 136)
+        ..close(),
+      Paint()..color = const Color(0xff325669),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(95, 83)
+        ..lineTo(129, 56)
+        ..lineTo(143, 56)
+        ..lineTo(166, 79)
+        ..lineTo(144, 69)
+        ..lineTo(136, 84)
+        ..lineTo(128, 69)
+        ..close(),
+      Paint()..color = const Color(cream),
+    );
+    rect(33, 117, 170, 22, green);
+    for (double x = 39; x < 185; x += 29) {
+      rect(x, 124, 17, 1, cream);
+      rect(x + 7, 131, 12, 1, cream);
+    }
+    circle(292, 137, 42, green);
+    circle(292, 72, 34, ink);
+    rect(258, 72, 68, 31, ink);
+    circle(292, 76, 25, 0xffeda674);
+    circle(283, 75, 2, ink);
+    circle(301, 75, 2, ink);
+    canvas.drawArc(
+      const Rect.fromLTWH(285, 78, 14, 10),
+      0,
+      3.14,
+      false,
+      Paint()
+        ..strokeWidth = 2
+        ..style = PaintingStyle.stroke
+        ..color = const Color(ink),
+    );
+    rect(302, 116, 17, 9, cream);
+    rect(226, 135, size.width / scale, 41, 0xffb67550);
+    rect(225, 135, size.width / scale, 6, ink);
+    rect(111, 136, 70, 40, ink);
+    rect(130, 130, 24, 10, ink);
+    circle(146, 156, 18, cream);
+    circle(146, 156, 14, ink);
+    circle(144, 153, 6, 0xff80b6ad);
+  }
+
+  @override
+  bool shouldRepaint(GalleryPainter oldDelegate) => false;
 }

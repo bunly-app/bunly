@@ -189,8 +189,8 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
               ? 'Nguồn: OCR trên máy + văn bản bạn đã sửa và xác nhận gửi AI.'
               : 'Nguồn: văn bản bạn đã nhập/sửa và xác nhận gửi AI.')
         : (widget.sourceIsOcr
-              ? 'Nguồn: OCR trên thiết bị + bộ nhận diện ngữ pháp ngoại tuyến (chưa gửi Cloud AI).'
-              : 'Nguồn: nhập tay / dán câu. Đối chiếu ngữ pháp trực tiếp trên thiết bị.');
+              ? 'Ảnh · Xử lý trên máy'
+              : 'Câu nhập tay · Xử lý trên máy');
 
     return Scaffold(
       appBar: AppBar(title: const Text('Ngữ pháp trong câu')),
@@ -315,15 +315,15 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                       : 'AI chưa khớp mẫu trong kho hiện có',
                   icon: Icons.auto_awesome,
                   message: points.isNotEmpty
-                      ? 'Hệ thống đã ánh xạ các điểm ngữ pháp xuất hiện trong câu về đúng cấu trúc chuẩn của Bunly.'
-                      : 'Câu có thể dùng mẫu chưa nằm trong tập được duyệt hiện tại. Bạn có thể sửa câu hoặc tìm thủ công trong Kho ngữ pháp.',
+                      ? 'Chọn một mẫu để kiểm tra cách dùng trong câu.'
+                      : 'Thử sửa câu hoặc tra cứu theo từ khóa.',
                 )
               else
                 LearningNotice(
                   title: 'Kết quả đối chiếu cục bộ',
-                  message: hasOnDeviceMatches
-                      ? 'Đã nhận diện cấu trúc ngữ pháp trực tiếp trên thiết bị (hoạt động 100% ngoại tuyến${preview.latencyMs != null ? ' · ${preview.latencyMs} ms' : ''}).'
-                      : 'Đối chiếu câu ví dụ và quy tắc hình thái cục bộ trên thiết bị (không cần kết nối mạng).',
+                  message: points.isEmpty
+                      ? 'Thử sửa câu hoặc tra cứu theo từ khóa.'
+                      : 'Chọn một mẫu để xem cách dùng và ví dụ.',
                 ),
               const SizedBox(height: 18),
               Row(
@@ -468,8 +468,8 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                                   child: Text(
                                     entry.matchSource ==
                                             OnDeviceMatchSource.exactExample
-                                        ? 'Ví dụ chuẩn · ${entry.confidencePercent}%'
-                                        : 'Độ khớp: ${entry.confidencePercent}%',
+                                        ? 'Trùng ví dụ'
+                                        : 'Có thể là mẫu này',
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelSmall

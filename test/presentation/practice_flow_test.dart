@@ -55,9 +55,10 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.enterText(find.byType(TextField), '自分で書いた文です。');
-      await tapText('Xác nhận văn bản');
+      expect(find.text('Xác nhận văn bản'), findsNothing);
       await tapText('Đối chiếu câu tham khảo');
       expect(find.text('Câu tham khảo'), findsOneWidget);
+      expect(find.text('Chưa thấy 〜たことがある'), findsOneWidget);
       await tapText('Tự sửa và thử lại');
       await tester.scrollUntilVisible(
         find.byType(TextField),
@@ -117,13 +118,6 @@ void main() {
       expect(find.textContaining('Độ tin cậy: Rõ (94%)'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.text('Xác nhận văn bản'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(find.text('Xác nhận văn bản'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
         find.text('Đối chiếu câu tham khảo'),
         200,
         scrollable: find.byType(Scrollable).first,
@@ -135,6 +129,38 @@ void main() {
       expect(find.textContaining('登ったことがあります'), findsAtLeastNWidgets(1));
     },
   );
+  testWidgets('translation compares locally in one tap and returns the draft', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: bunlyTheme(Brightness.light),
+        home: const WritingPracticeScreen(),
+      ),
+    );
+    const answer = '日本に行ったことがあります。';
+    await tester.enterText(find.byType(TextField), answer);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đối chiếu câu tham khảo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Câu tham khảo'), findsOneWidget);
+    expect(find.text('Khớp 〜たことがある'), findsOneWidget);
+    expect(find.text('Tự kiểm tra'), findsOneWidget);
+    final retry = find.text('Tự sửa và thử lại');
+    await tester.scrollUntilVisible(
+      retry,
+      140,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      answer,
+    );
+  });
+
   testWidgets(
     'demo answers once, shows feedback and summary from actual inputs',
     (tester) async {

@@ -64,10 +64,10 @@ void main() {
         await tester.enterText(find.byType(TextField).at(1), password);
         await tester.tap(find.text('Đăng nhập').last);
         await tester.pumpAndSettle();
-        await waitFor(find.text('Một mẫu ngữ pháp, một bước học tiếp.'));
+        await waitFor(find.byKey(const ValueKey('daily-start')));
         await tester.tap(find.text('Tra cứu'));
         await tester.pumpAndSettle();
-        await waitFor(find.text('Tìm mẫu hoặc ý nghĩa'));
+        await waitFor(find.byKey(const ValueKey('grammar-search')));
       }
 
       Future<void> syncNow() async {

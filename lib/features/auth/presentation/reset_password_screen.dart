@@ -115,7 +115,9 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            'Mật khẩu đã được cập nhật',
+                            widget.previewMode
+                                ? 'Hoàn tất xem thử'
+                                : 'Mật khẩu đã được cập nhật',
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.headlineSmall
                                 ?.copyWith(fontWeight: FontWeight.w700),
@@ -123,7 +125,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                           const SizedBox(height: 8),
                           Text(
                             widget.previewMode
-                                ? 'Xem trước màn hình hoàn tất (S04c). Khi kết nối Supabase, mật khẩu mới sẽ có hiệu lực ngay trên tài khoản của bạn.'
+                                ? 'Mật khẩu tài khoản của bạn vẫn giữ nguyên.'
                                 : 'Bạn có thể tiếp tục học ngay với mật khẩu mới.',
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium
@@ -171,7 +173,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                           Text(
                             widget.isRecoveryFlow
                                 ? 'Liên kết khôi phục đã hợp lệ. Nhập mật khẩu mới tối thiểu 8 ký tự trước khi vào ứng dụng.'
-                                : 'Nhập mật khẩu mới tối thiểu 8 ký tự cho tài khoản đang đăng nhập.',
+                                : 'Nhập mật khẩu mới có ít nhất 8 ký tự.',
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(color: colors.onSurfaceVariant),
@@ -185,7 +187,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
-                                'Xem trước giao diện S04b · Chưa kết nối máy chủ Supabase.',
+                                'Bản xem thử · Không lưu mật khẩu.',
                                 textAlign: TextAlign.center,
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(color: colors.onSurfaceVariant),

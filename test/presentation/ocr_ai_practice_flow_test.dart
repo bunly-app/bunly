@@ -12,6 +12,7 @@ import 'package:bunly/features/grammar/domain/grammar_catalog.dart';
 import 'package:bunly/features/grammar/domain/grammar_point.dart';
 import 'package:bunly/features/grammar/domain/grammar_repository.dart';
 import 'package:bunly/features/ocr/domain/ocr_draft.dart';
+import 'package:bunly/features/practice/domain/practice_engine.dart';
 import 'package:bunly/features/practice/domain/practice_storage.dart';
 import 'package:bunly/features/practice/presentation/practice_history_screen.dart';
 import 'package:bunly/features/practice/presentation/practice_screen.dart';
@@ -105,6 +106,89 @@ Future<void> _revealAndTap(
 }
 
 void main() {
+  testWidgets('Review actions stay tappable at 200% after mistakes and skips', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.padding = const FakeViewPadding(bottom: 32);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final bank = _curatedBank();
+    final storage = FakePracticeStorageRepository(initialQuestions: bank);
+    final container = ProviderContainer(
+      overrides: [practiceStorageRepositoryProvider.overrideWithValue(storage)],
+    );
+    addTearDown(storage.dispose);
+    addTearDown(container.dispose);
+    await container.read(userProvider.future);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: bunlyTheme(Brightness.dark),
+          home: CuratedPracticeSessionScreen(
+            questions: bank.take(2).toList(),
+            pool: bank,
+            catalogById: const {},
+            source: PracticeSessionSource.custom,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scroll = find.byType(Scrollable).first;
+    final retry = find.byKey(const ValueKey('curated-retry-btn'));
+    final next = find.byKey(const ValueKey('curated-next-btn'));
+    void expectVisible(Finder button) {
+      expect(button.hitTestable(), findsOneWidget);
+      final rect = tester.getRect(button);
+      expect(rect.height, greaterThanOrEqualTo(48));
+      expect(rect.bottom, lessThanOrEqualTo(608));
+      expect(rect.top, greaterThan(56));
+    }
+
+    await _revealAndTap(tester, find.text('行く'), scrollable: scroll);
+    await _revealAndTap(
+      tester,
+      find.text('Kiểm tra đáp án'),
+      scrollable: scroll,
+    );
+    expectVisible(retry);
+    expectVisible(next);
+    final position = tester.getRect(next);
+    await tester.drag(find.byType(ListView), const Offset(0, -350));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(next), position);
+    expect(find.text('Bạn trả lời “行く”'), findsOneWidget);
+    expect(find.text('Đáp án đúng là 行った'), findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(next, findsNothing);
+    await _revealAndTap(tester, find.text('行った'), scrollable: scroll);
+    await _revealAndTap(
+      tester,
+      find.text('Kiểm tra đáp án'),
+      scrollable: scroll,
+    );
+    expectVisible(next);
+    expect(retry, findsNothing);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    await _revealAndTap(tester, find.text('Bỏ qua'), scrollable: scroll);
+    expectVisible(next);
+    expectVisible(retry);
+    expect(find.text('Xem tổng kết'), findsOneWidget);
+    expect(storage.attempts, hasLength(3));
+    expect(storage.attempts[1].isFirstIndependent, isFalse);
+    expect(storage.attempts.last.isSkipped, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'OCR empty warning, editable draft, timeout/processing retry with identical request_id, live AI highlight and save note',
     (tester) async {
@@ -363,7 +447,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // TodayScreen highlights SRS due queue separately from self-assessment status.
-      expect(find.text('1 mẫu đến hạn ôn (SRS)'), findsOneWidget);
+      expect(find.text('1 mẫu đến hạn ôn'), findsOneWidget);
       final todayScroll = find
           .descendant(
             of: find.byKey(const PageStorageKey('today')),
@@ -420,12 +504,12 @@ void main() {
       );
       await _reveal(
         tester,
-        find.textContaining('Đã ghi nhận 1 lần thử lại để luyện thêm'),
+        find.textContaining('Đã thử lại 1 lần. Điểm và lịch ôn giữ nguyên.'),
         scrollable: sessionScroll(),
       );
       expect(find.text('Chính xác'), findsOneWidget);
       expect(
-        find.textContaining('Đã ghi nhận 1 lần thử lại để luyện thêm'),
+        find.textContaining('Đã thử lại 1 lần. Điểm và lịch ôn giữ nguyên.'),
         findsOneWidget,
       );
       expect(practiceStorage.attempts.length, 2);
@@ -445,10 +529,10 @@ void main() {
       );
       await _reveal(
         tester,
-        find.text('Đã bỏ qua (không tính SRS)'),
+        find.text('Đã bỏ qua · Giữ lịch ôn'),
         scrollable: sessionScroll(),
       );
-      expect(find.text('Đã bỏ qua (không tính SRS)'), findsOneWidget);
+      expect(find.text('Đã bỏ qua · Giữ lịch ôn'), findsOneWidget);
 
       // Summary screen verifies exact breakdown: 0/1 independent correct, 1 skipped, 1 retry.
       await _revealAndTap(
@@ -462,7 +546,7 @@ void main() {
       // Return to Today -> open Progress tab -> verify real 0% and weak mistake g1, then open Error Notebook.
       await _revealAndTap(
         tester,
-        find.text('Về chọn phiên'),
+        find.text('Xong'),
         scrollable: sessionScroll(),
       );
       await tester.tap(find.text('Tiến độ'));

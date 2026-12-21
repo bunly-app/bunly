@@ -9,6 +9,7 @@ import '../../learning/presentation/learning_widgets.dart';
 import '../../ocr/domain/ocr_draft.dart';
 import '../../ocr/domain/speech_draft.dart';
 import '../domain/grammar_analysis.dart';
+import '../domain/sentence_preview.dart' show previewMaxCodepoints;
 import 'sentence_result_screen.dart';
 
 class SentenceReviewScreen extends ConsumerStatefulWidget {
@@ -291,7 +292,8 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
               .map((example) => example.japanese)
               .toList()
         : const <String>[];
-    final charCount = text.text.trim().runes.length;
+    final charCount = text.text.replaceAll('\r\n', '\n').trim().runes.length;
+    final limit = isAiConnected ? analysisMaxCodepoints : previewMaxCodepoints;
     final busy = submitting || scanning || listening;
 
     return Scaffold(
@@ -380,15 +382,27 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
           child: LearningPage(
             storageKey: 'sentence-review',
             children: [
-              LearningNotice(
-                title: isAiConnected
-                    ? 'Quét OCR trên máy & Phân tích AI'
-                    : 'Quét OCR trên máy · Chế độ ngoại tuyến',
-                icon: Icons.document_scanner_outlined,
-                message: isAiConnected
-                    ? 'Ảnh được đọc trực tiếp trên máy (hoạt động cả khi mất mạng). Chỉ văn bản tiếng Nhật bạn xác nhận mới được gửi tới máy chủ AI.'
-                    : 'Ảnh được nhận diện và hậu xử lý ngoại tuyến trên thiết bị, sau đó đối chiếu mẫu ngữ pháp N5/N4 ngay trên máy.',
-              ),
+              if (isAiConnected)
+                const LearningNotice(
+                  title: 'Phân tích AI',
+                  icon: Icons.shield_outlined,
+                  message:
+                      'Ảnh ở lại trên máy. Chỉ câu bạn xác nhận được gửi đến máy chủ AI.',
+                )
+              else
+                Row(
+                  children: [
+                    Icon(
+                      Icons.offline_pin_outlined,
+                      color: colors.primary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('Ảnh và câu được xử lý trên máy.'),
+                    ),
+                  ],
+                ),
               if (isAiConnected) ...[
                 const SizedBox(height: 10),
                 _QuotaBanner(
@@ -400,31 +414,6 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
               const SizedBox(height: 14),
               LearningSection(
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.photo_camera_outlined,
-                        size: 20,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Quét chữ Nhật từ ảnh',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Chụp trang sách, bảng hoặc chọn ảnh có sẵn. Kết quả điền vào khung bên dưới để bạn sửa trước khi kiểm tra.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -448,12 +437,13 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                         ),
                         label: const Text('Chọn ảnh'),
                       ),
-                      OutlinedButton.icon(
-                        key: const ValueKey('voice-input-button'),
-                        onPressed: busy ? null : _listenVoice,
-                        icon: const Icon(Icons.mic_outlined, size: 18),
-                        label: const Text('Giọng nói (Micro)'),
-                      ),
+                      if (ref.watch(localSpeechAvailableProvider))
+                        OutlinedButton.icon(
+                          key: const ValueKey('voice-input-button'),
+                          onPressed: busy ? null : _listenVoice,
+                          icon: const Icon(Icons.mic_outlined, size: 18),
+                          label: const Text('Giọng nói (Micro)'),
+                        ),
                     ],
                   ),
                   if (scanning || listening) ...[
@@ -628,10 +618,12 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          '$charCount / $analysisMaxCodepoints ký tự',
+                          isAiConnected
+                              ? '$charCount / $limit ký tự AI'
+                              : '$charCount / $limit ký tự',
                           style: Theme.of(context).textTheme.labelSmall
                               ?.copyWith(
-                                color: charCount > analysisMaxCodepoints
+                                color: charCount > limit
                                     ? colors.error
                                     : colors.secondary,
                                 fontWeight: FontWeight.w600,
@@ -648,7 +640,14 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                     enabled: !busy,
                     minLines: 3,
                     maxLines: 7,
-                    maxLength: 2000,
+                    maxLength: previewMaxCodepoints,
+                    buildCounter:
+                        (
+                          _, {
+                          required currentLength,
+                          required isFocused,
+                          required maxLength,
+                        }) => null,
                     style: const TextStyle(fontSize: 22, height: 1.7),
                     decoration: const InputDecoration(
                       hintText: 'Nhập hoặc dán câu tiếng Nhật…',
@@ -664,20 +663,14 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        'Chèn nhanh:',
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(color: colors.onSurfaceVariant),
-                      ),
                       for (final char in ['。', '、', 'は', 'が', 'へ'])
                         OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(44, 38),
+                            minimumSize: const Size(48, 48),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 6,
                             ),
-                            visualDensity: VisualDensity.compact,
                           ),
                           onPressed: busy ? null : () => insert(char),
                           child: Text(
@@ -689,32 +682,6 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                           ),
                         ),
                     ],
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.touch_app_outlined,
-                          size: 18,
-                          color: colors.secondary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Kiểm tra Kanji, trợ từ và dấu câu trước khi xác nhận.',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                   const SizedBox(height: 6),
                   Wrap(
@@ -733,24 +700,29 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                           icon: const Icon(Icons.undo, size: 16),
                           label: const Text('Khôi phục câu ban đầu'),
                         ),
-                      TextButton.icon(
-                        onPressed: busy
-                            ? null
-                            : () {
-                                setState(() {
-                                  text.clear();
-                                  ocrApplied = false;
-                                  lastOcrDraft = null;
-                                  error = null;
-                                  ocrWarning = null;
-                                  pendingProcessing = false;
-                                  _requestSession.reset();
-                                });
-                                focus.requestFocus();
-                              },
-                        icon: const Icon(Icons.keyboard_outlined, size: 16),
-                        label: const Text('Xóa để nhập tay'),
-                      ),
+                      if (text.text.isNotEmpty ||
+                          lastOcrDraft != null ||
+                          lastSpeechDraft != null)
+                        TextButton.icon(
+                          onPressed: busy
+                              ? null
+                              : () {
+                                  setState(() {
+                                    text.clear();
+                                    lastSpeechDraft = null;
+                                    voiceApplied = false;
+                                    ocrApplied = false;
+                                    lastOcrDraft = null;
+                                    error = null;
+                                    ocrWarning = null;
+                                    pendingProcessing = false;
+                                    _requestSession.reset();
+                                  });
+                                  focus.requestFocus();
+                                },
+                          icon: const Icon(Icons.keyboard_outlined, size: 16),
+                          label: const Text('Xóa câu'),
+                        ),
                     ],
                   ),
                 ],
@@ -821,13 +793,13 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                 ],
               ),
               const SizedBox(height: 16),
-              LearningNotice(
-                title: 'Bạn quyết định dữ liệu được gửi',
-                icon: Icons.verified_user_outlined,
-                message: isAiConnected
-                    ? 'Ảnh OCR luôn ở trên máy. AI chỉ nhận chuỗi văn bản đã sửa khi bạn bấm “Phân tích ngữ pháp AI”, và câu chỉ lưu vào Sổ học khi bạn chọn lưu.'
-                    : 'Bản xem trước nhận diện ngữ pháp và ví dụ cục bộ ngay trên thiết bị. Không gửi văn bản hay ảnh ra ngoài; chưa lưu câu nếu bạn chưa chọn lưu.',
-              ),
+              if (isAiConnected)
+                LearningNotice(
+                  title: 'Bạn quyết định dữ liệu được gửi',
+                  icon: Icons.verified_user_outlined,
+                  message:
+                      'Chỉ gửi câu đã sửa khi bạn chọn “Phân tích ngữ pháp AI”. Bạn có thể lưu câu vào Sổ học sau khi xem kết quả.',
+                ),
               const SizedBox(height: 16),
             ],
           ),

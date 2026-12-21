@@ -9,7 +9,6 @@ import '../../grammar/domain/grammar_point.dart';
 import '../../practice/presentation/practice_screen.dart';
 import '../data/local_learning_repository.dart';
 import '../domain/note.dart';
-import '../domain/personal_repository.dart';
 import 'learning_widgets.dart';
 
 class NotebookScreen extends ConsumerStatefulWidget {
@@ -70,107 +69,19 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
         };
 
         final header = <Widget>[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'TỦ SÁCH TÍCH LŨY · Sổ học cá nhân',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: conflicts.isNotEmpty
-                            ? colors.tertiaryContainer
-                            : colors.surfaceContainerLowest.withValues(
-                                alpha: 0.85,
-                              ),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            conflicts.isNotEmpty
-                                ? Icons.merge_type_rounded
-                                : pendingSyncCount > 0
-                                ? Icons.cloud_upload_outlined
-                                : Icons.cloud_done_outlined,
-                            size: 13,
-                            color: conflicts.isNotEmpty
-                                ? colors.onTertiaryContainer
-                                : colors.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              conflicts.isNotEmpty
-                                  ? 'Có ${conflicts.length} xung đột cần xử lý'
-                                  : pendingSyncCount > 0
-                                  ? 'Chờ đồng bộ ($pendingSyncCount mục)'
-                                  : isConnected
-                                  ? 'Đã đồng bộ · Lưu trên máy'
-                                  : 'Lưu trên máy',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: conflicts.isNotEmpty
-                                        ? colors.onTertiaryContainer
-                                        : colors.onSurfaceVariant,
-                                    fontWeight: conflicts.isNotEmpty
-                                        ? FontWeight.w700
-                                        : null,
-                                  ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    _BannerStatPill(
-                      icon: Icons.bookmark_outlined,
-                      label: '${data.saved.length} mẫu đã lưu',
-                      colors: colors,
-                    ),
-                    _BannerStatPill(
-                      icon: Icons.edit_note_outlined,
-                      label: loadedNotes != null
-                          ? '${loadedNotes.length} ghi chú'
-                          : 'Đang đọc ghi chú',
-                      colors: colors,
-                    ),
-                    _BannerStatPill(
-                      icon: Icons.schedule_outlined,
-                      label:
-                          '${data.saved.where((p) => data.summary.statusOf(p.id) == LearningStatus.review).length} cần ôn',
-                      colors: colors,
-                    ),
-                  ],
-                ),
-              ],
+          LearningHeading(
+            'Sổ học cá nhân',
+            trailing: Text(
+              conflicts.isNotEmpty
+                  ? '${conflicts.length} xung đột cần xử lý'
+                  : pendingSyncCount > 0
+                  ? 'Chờ đồng bộ ($pendingSyncCount mục)'
+                  : isConnected
+                  ? 'Lưu trên thiết bị'
+                  : 'Lưu trên máy',
+              style: Theme.of(
+                context,
+              ).textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant),
             ),
           ),
           if (conflicts.isNotEmpty) ...[
@@ -184,7 +95,6 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                 ),
               ),
           ],
-          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 6,
@@ -208,28 +118,31 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final filter in [
-                  'Tất cả',
-                  'N5',
-                  'N4',
-                  if (!showNotes) 'Có ghi chú',
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FilterChip(
-                      label: Text(filter),
-                      selected: subFilter == filter,
-                      onSelected: (_) => setState(() => subFilter = filter),
+          if (subFilter != 'Tất cả' ||
+              (showNotes
+                  ? loadedNotes?.isNotEmpty == true
+                  : data.saved.isNotEmpty))
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final filter in [
+                    'Tất cả',
+                    'N5',
+                    'N4',
+                    if (!showNotes) 'Có ghi chú',
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        label: Text(filter),
+                        selected: subFilter == filter,
+                        onSelected: (_) => setState(() => subFilter = filter),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 10),
         ];
 
@@ -249,7 +162,6 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
               controller: widget.scrollController,
               header: header,
               itemCount: saved.length,
-              footer: _OfflineFooter(colors: colors),
               itemBuilder: (context, index) {
                 final point = saved[index];
                 final pointNotes = notesByGrammar[point.id] ?? const [];
@@ -271,7 +183,8 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                           status: data.summary.statusOf(point.id),
                           saved: true,
                         ),
-                        if (point.examples.isNotEmpty) ...[
+                        if (point.examples.isNotEmpty &&
+                            pointNotes.isEmpty) ...[
                           const SizedBox(height: 8),
                           GrammarExamplePanel(example: point.examples.first),
                         ],
@@ -296,7 +209,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    'Ghi nhớ: ${note.content}',
+                                    note.content,
                                     maxLines: 3,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -305,68 +218,29 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                             ),
                           ),
                         const SizedBox(height: 12),
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final compact =
-                                constraints.maxWidth < 260 ||
-                                MediaQuery.textScalerOf(context).scale(1) >
-                                    1.35;
-                            if (compact) {
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  OutlinedButton.icon(
-                                    onPressed: () =>
-                                        openGrammar(context, point),
-                                    icon: const Icon(Icons.edit_note),
-                                    label: const Text('Chi tiết và ghi chú'),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  FilledButton.tonalIcon(
-                                    onPressed: () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => PracticeSetupScreen(
-                                          initialGrammarId: point.id,
-                                        ),
-                                      ),
-                                    ),
-                                    icon: const Icon(Icons.play_arrow_outlined),
-                                    label: const Text('Luyện thử'),
-                                  ),
-                                ],
-                              );
-                            }
-                            return Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () =>
-                                        openGrammar(context, point),
-                                    icon: const Icon(Icons.edit_note, size: 18),
-                                    label: const Text(
-                                      'Chi tiết và ghi chú',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                        OverflowBar(
+                          spacing: 8,
+                          overflowSpacing: 8,
+                          alignment: MainAxisAlignment.spaceBetween,
+                          overflowAlignment: OverflowBarAlignment.start,
+                          children: [
+                            TextButton.icon(
+                              onPressed: () => openGrammar(context, point),
+                              icon: const Icon(Icons.edit_note_rounded),
+                              label: const Text('Ghi chú'),
+                            ),
+                            FilledButton.tonalIcon(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => PracticeSetupScreen(
+                                    initialGrammarId: point.id,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                FilledButton.tonalIcon(
-                                  onPressed: () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => PracticeSetupScreen(
-                                        initialGrammarId: point.id,
-                                      ),
-                                    ),
-                                  ),
-                                  icon: const Icon(
-                                    Icons.play_arrow_outlined,
-                                    size: 18,
-                                  ),
-                                  label: const Text('Luyện thử'),
-                                ),
-                              ],
-                            );
-                          },
+                              ),
+                              icon: const Icon(Icons.play_arrow_rounded),
+                              label: const Text('Luyện thử'),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -409,7 +283,6 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
               controller: widget.scrollController,
               header: header,
               itemCount: items.length,
-              footer: _OfflineFooter(colors: colors),
               itemBuilder: (context, index) => Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: NotebookNote(note: items[index], points: data.points),
@@ -492,7 +365,13 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      'Chưa có ghi chú. Bạn có thể viết ghi chú trong trang chi tiết mẫu.',
+                      'Chưa có ghi chú. Chọn mẫu để viết ghi chú đầu tiên.',
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: widget.onBrowse,
+                      icon: const Icon(Icons.search),
+                      label: const Text('Đến kho ngữ pháp'),
                     ),
                   ],
                 ),
@@ -735,72 +614,6 @@ class _ConflictResolutionCard extends ConsumerWidget {
   }
 }
 
-class _BannerStatPill extends StatelessWidget {
-  const _BannerStatPill({
-    required this.icon,
-    required this.label,
-    required this.colors,
-  });
-
-  final IconData icon;
-  final String label;
-  final ColorScheme colors;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    decoration: BoxDecoration(
-      color: colors.surfaceContainerLowest.withValues(alpha: 0.9),
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: colors.primary),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _OfflineFooter extends StatelessWidget {
-  const _OfflineFooter({required this.colors});
-  final ColorScheme colors;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(Icons.offline_pin_outlined, size: 18, color: colors.primary),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            'An tâm học mọi nơi: mẫu đã lưu và ghi chú luôn sẵn sàng trên thiết bị.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 class _NotebookSkeleton extends StatelessWidget {
   const _NotebookSkeleton({
     this.controller,
@@ -817,26 +630,8 @@ class _NotebookSkeleton extends StatelessWidget {
     storageKey: 'notebook-loading',
     controller: controller,
     children: [
-      Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Sổ học cá nhân',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const SkeletonBox(width: 150, height: 14, borderRadius: 12),
-              ],
-            ),
-          ),
-          const SkeletonBox(width: 40, height: 40, borderRadius: 12),
-        ],
-      ),
+      const LearningHeading('Sổ học cá nhân'),
+      const SkeletonBox(height: 36, borderRadius: 18),
       const SizedBox(height: 16),
       for (var i = 0; i < 3; i++) ...[
         Container(

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bunly · Bảo tàng</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script defer src="/main.js"></script>
+  <header>
+    <strong><img src="/bunly.png" width="34" height="34" alt="" />Bunly</strong>
+    <span>Học tiếp qua USB</span>
+  </header>
+  <main>
+    <aside>
+      <span>N5 · <span lang="ja">美術館</span></span>
+      <svg
+        class="print"
+        role="img"
+        aria-label="Nhân viên và tranh núi Phú Sĩ"
+        viewBox="0 0 360 176"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <rect width="360" height="176" fill="#efe2c9" />
+        <path fill="#dfcfb3" d="M233 0h127v176H233z" />
+        <rect
+          x="22"
+          y="20"
+          width="192"
+          height="130"
+          fill="#fff3d8"
+          stroke="#193733"
+          stroke-width="4"
+        />
+        <rect x="33" y="31" width="170" height="108" fill="#94c7be" />
+        <circle cx="79" cy="67" r="22" fill="#d85531" />
+        <path d="M36 128L129 56H143L203 114V136H36Z" fill="#325669" />
+        <path
+          d="M95 83L129 56H143L166 79L144 69L136 84L128 69Z"
+          fill="#fff3d8"
+        />
+        <path d="M33 117h170v22H33Z" fill="#134c41" />
+        <path
+          d="M40 124h17m11 0h17m11 0h17m11 0h17m11 0h17m11 0h17M46 131h12m13 0h12m75 0h12m13 0h12"
+          fill="none"
+          stroke="#fff3d8"
+        />
+        <circle cx="292" cy="137" r="42" fill="#134c41" />
+        <path d="M258 103V72a34 34 0 0 1 68 0v31Z" fill="#193733" />
+        <circle cx="292" cy="76" r="25" fill="#eda674" />
+        <path
+          d="M283 75h.1m18 0h.1"
+          stroke="#193733"
+          stroke-width="4"
+          stroke-linecap="round"
+        />
+        <path
+          d="M285 84q7 8 14 0"
+          stroke="#193733"
+          stroke-width="2"
+          fill="none"
+        />
+        <rect x="302" y="116" width="17" height="9" fill="#fff3d8" />
+        <path d="M226 135h134v41H226Z" fill="#b67550" />
+        <path
+          d="M226 135h134v6H226ZM111 136h19v-6h24v6h27v40h-70Z"
+          fill="#193733"
+        />
+        <circle
+          cx="146"
+          cy="156"
+          r="16"
+          stroke="#fff3d8"
+          stroke-width="4"
+          fill="#193733"
+        />
+        <circle cx="144" cy="153" r="6" fill="#80b6ad" />
+      </svg>
+      <h2>Ở bảo tàng</h2>
+      <p id="context">Bắt đầu bài xin phép chụp ảnh trên điện thoại.</p>
+    </aside>
+    <section>
+      <form id="pair">
+        <h1>Học tiếp trên máy tính</h1>
+        <p>Sau câu đầu tiên, chọn <b>Học tiếp trên Web</b> trên điện thoại.</p>
+        <label for="code">Mã gồm 8 chữ số</label>
+        <input
+          id="code"
+          aria-describedby="expiry message"
+          inputmode="numeric"
+          autocomplete="off"
+          maxlength="8"
+          required
+          pattern="[0-9]{8}"
+        />
+        <button id="receive" disabled>Nhận bài →</button>
+        <p class="caption" id="expiry">Mã dùng một lần trong 2 phút.</p>
+      </form>
+      <form hidden id="lesson">
+        <div class="turn">Bảo tàng · 2/2</div>
+        <h1>Xin phép bật flash</h1>
+        <p>Bạn muốn dùng đèn flash ở đây. Hãy hỏi nhân viên.</p>
+        <label for="answer">Câu của bạn</label>
+        <input
+          id="answer"
+          aria-describedby="message example"
+          lang="ja"
+          autocomplete="off"
+          maxlength="100"
+          placeholder="フラッシュを…"
+          required
+        />
+        <p id="example" lang="ja" role="status"></p>
+        <button id="submit">Gửi câu →</button>
+        <button class="link" type="button" id="hint">Xem câu mẫu</button>
+      </form>
+      <div hidden id="done">
+        <h1>Bạn đã hỏi đúng</h1>
+        <div class="staff">
+          <svg
+            viewBox="0 0 24 24"
+            role="img"
+            aria-label="Cấm bật flash"
+            width="26"
+            height="26"
+            fill="currentColor"
+          >
+            <path d="M5 2h12l-4 8h5L8 23l2-10H5Z" />
+            <path d="M2 2l20 20" stroke="var(--soft)" stroke-width="5" />
+            <path d="M2 2l20 20" stroke="currentColor" stroke-width="2" />
+          </svg>
+          <p lang="ja">すみません、フラッシュは使えません。</p>
+          <p>Xin lỗi, ở đây không được dùng đèn flash.</p>
+        </div>
+        <p id="result"></p>
+        <p>Thử tiếp trên điện thoại với bài ôn 〜てもいい.</p>
+        <button id="finish">Xong</button>
+      </div>
+      <p id="message" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <footer>Đối chiếu trên máy · Không tính điểm</footer>
+</html>

@@ -5,6 +5,37 @@ import '../../grammar/domain/grammar_point.dart';
 import '../../grammar/presentation/grammar_detail_screen.dart';
 import '../domain/personal_repository.dart';
 
+/// Keeps the top of the four destinations aligned even when the action wraps.
+class LearningHeading extends StatelessWidget {
+  const LearningHeading(this.title, {super.key, this.trailing});
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Wrap(
+        runAlignment: WrapAlignment.center,
+        spacing: 12,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+          ),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    ),
+  );
+}
+
 class LearningPage extends StatelessWidget {
   const LearningPage({
     super.key,
@@ -276,8 +307,10 @@ class GrammarEntry extends StatelessWidget {
               point.meaning,
               style: TextStyle(color: colors.onSurfaceVariant),
             ),
-            const SizedBox(height: 8),
-            LearningStatusBadge(status: status),
+            if (status != LearningStatus.fresh) ...[
+              const SizedBox(height: 8),
+              LearningStatusBadge(status: status),
+            ],
           ],
         ),
       ),
@@ -301,7 +334,7 @@ Color learningStatusColor(BuildContext context, LearningStatus status) =>
     switch (status) {
       LearningStatus.review => Theme.of(context).colorScheme.error,
       LearningStatus.mastered => Theme.of(context).colorScheme.primary,
-      LearningStatus.learning => Theme.of(context).colorScheme.primaryContainer,
+      LearningStatus.learning => BunlyTones.of(context).statusLearningFg,
       LearningStatus.fresh => Theme.of(context).colorScheme.secondary,
     };
 
@@ -316,7 +349,7 @@ class LearningStatusBadge extends StatelessWidget {
       LearningStatus.fresh => (
         tones.statusFreshBg,
         tones.statusFreshFg,
-        Icons.fiber_new_outlined,
+        Icons.circle_outlined,
       ),
       LearningStatus.learning => (
         tones.statusLearningBg,
@@ -377,22 +410,6 @@ class GrammarExamplePanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(Icons.translate_outlined, size: 15, color: colors.primary),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'Câu ví dụ trong kho',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: colors.secondary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
           Text(
             example.japanese,
             style: const TextStyle(

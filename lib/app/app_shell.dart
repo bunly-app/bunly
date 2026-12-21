@@ -64,41 +64,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Row(
-            children: [
-              const BunlyLogoMark(size: 34, borderRadius: 10),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Bunly',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 22,
-                          color: colors.primary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'ぶんぽう',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: colors.secondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          title: const BunlyWordmark(),
+          actionsPadding: const EdgeInsets.only(right: 10),
           actions: [
             IconButton(
               tooltip: 'Hồ sơ học tập',

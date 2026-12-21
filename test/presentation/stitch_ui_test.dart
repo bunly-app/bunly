@@ -91,20 +91,23 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Đang khôi phục phiên học…'), findsOneWidget);
-      expect(find.text('Bảo mật thiết bị'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
       await tester.pump(const Duration(seconds: 6));
       expect(
         find.text('Kiểm tra phiên làm việc mất nhiều thời gian hơn dự kiến'),
         findsOneWidget,
       );
-      expect(find.text('Bộ nhớ cục bộ an toàn'), findsOneWidget);
-      expect(find.text('NGUYÊN TẮC BẢO VỆ PHIÊN'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+        find.text('Ghi chú và bài học vẫn được giữ trên máy.'),
+        findsOneWidget,
+      );
       expect(find.text('Thử kết nối lại'), findsOneWidget);
       await tester.tap(find.text('Thử kết nối lại'));
       await tester.pumpAndSettle();
       expect(attempts, 2);
       expect(find.text('Bunly'), findsOneWidget);
-      expect(find.text('Một mẫu ngữ pháp, một bước học tiếp.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('daily-start')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
       await closeLearning(learning);
@@ -437,16 +440,19 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
         await tester.pump(const Duration(seconds: 6));
-        expect(find.text('NGUYÊN TẮC BẢO VỆ PHIÊN'), findsOneWidget);
+        expect(
+          find.text('Ghi chú và bài học vẫn được giữ trên máy.'),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();
 
         // Populated Notebook (S13) & Progress (S20)
         await pumpScoped(Scaffold(body: NotebookScreen(onBrowse: () {})));
-        await reveal(find.text('Chi tiết và ghi chú'));
+        await reveal(find.text('Ghi chú').first);
         await pumpScoped(const Scaffold(body: ProgressScreen()));
-        await reveal(find.text('Thực chiến 7 ngày qua'));
+        await reveal(find.text('Bài luyện 7 ngày qua'));
         await reveal(find.text('Mở sổ lỗi cần ôn'));
 
         // Auth sign-in & sign-up toggle
@@ -523,33 +529,49 @@ void main() {
               voice: isVoice,
             ),
           );
+          // Large text can put an inner editor under the drag gesture.
+          final page = tester
+              .state<ScrollableState>(outerScrollable())
+              .position;
+          for (
+            var i = 0;
+            i < 12 && find.text('Xem gợi ý cấu trúc').evaluate().isEmpty;
+            i++
+          ) {
+            page.jumpTo((page.pixels + 240).clamp(0.0, page.maxScrollExtent));
+            await tester.pumpAndSettle();
+          }
           await revealAndTap(find.text('Xem gợi ý cấu trúc'));
           await reveal(find.byType(TextField), delta: -120);
           await tester.enterText(find.byType(TextField), '日本に行ったことがあります');
           await revealAndTap(find.text('。'));
-          await revealAndTap(find.text('Xác nhận văn bản'));
           await revealAndTap(find.text('Đối chiếu câu tham khảo'));
-          await reveal(find.text('3 tiêu chí mẫu'));
-          await reveal(find.text('GỢI Ý CÂU THAM KHẢO'));
+          await reveal(find.text('Câu tham khảo'));
+          await reveal(find.text('Tự kiểm tra'));
+          await reveal(find.text('Tự sửa và thử lại'));
         }
 
-        // Practice history & error notebook with sample diff card expanded
+        // Empty history and error notebook take learners to a real lesson.
         await pumpScoped(
           const PracticeHistoryScreen(
             key: ValueKey('history-all'),
             errorsOnly: false,
           ),
         );
-        await revealAndTap(find.text('Xem bố cục thẻ nhật ký (Minh họa)'));
-        await reveal(find.text('Bản sửa chuẩn xác (ví dụ):'));
+        expect(find.textContaining('Minh họa'), findsNothing);
+        await revealAndTap(find.text('Mở bài luyện tập'));
+        expect(find.byType(PracticeSetupScreen), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
         await pumpScoped(
           const PracticeHistoryScreen(
             key: ValueKey('history-errors'),
             errorsOnly: true,
           ),
         );
-        await revealAndTap(find.text('Xem bố cục thẻ Sổ lỗi (Minh họa)'));
-        await reveal(find.text('Bản sửa chuẩn xác (ví dụ):'));
+        expect(find.textContaining('Minh họa'), findsNothing);
+        await revealAndTap(find.text('Mở bài luyện tập'));
+        expect(find.byType(PracticeSetupScreen), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();

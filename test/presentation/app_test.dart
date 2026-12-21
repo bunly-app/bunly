@@ -232,7 +232,7 @@ void main() {
     auth.controller.add(auth.user);
     await tester.pumpAndSettle();
     expect(find.text('Chi tiết ngữ pháp'), findsNothing);
-    expect(find.text('Một mẫu ngữ pháp, một bước học tiếp.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('daily-start')), findsOneWidget);
     await auth.signOut();
     await tester.pumpAndSettle();
     expect(find.text('Tạo tài khoản mới'), findsOneWidget);

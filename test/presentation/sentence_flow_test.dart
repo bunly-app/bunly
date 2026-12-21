@@ -50,6 +50,9 @@ void main() {
       await tester.tap(find.byTooltip('Quét / nhập câu tiếng Nhật'));
       await tester.pumpAndSettle();
       expect(find.byType(SentenceReviewScreen), findsOneWidget);
+      expect(find.text('0 / 2000 ký tự'), findsOneWidget);
+      expect(find.text('0/2000'), findsNothing);
+      expect(find.text('Xóa câu'), findsNothing);
       await tester.enterText(
         find.byKey(const ValueKey('sentence-input')),
         '日本へ行きたいです。',

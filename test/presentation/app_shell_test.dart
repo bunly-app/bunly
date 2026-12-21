@@ -8,6 +8,7 @@ import 'package:bunly/features/grammar/domain/grammar_point.dart';
 import 'package:bunly/features/grammar/domain/grammar_repository.dart';
 import 'package:bunly/features/learning/domain/note.dart';
 import 'package:bunly/features/learning/domain/personal_repository.dart';
+import 'package:bunly/features/practice/domain/practice_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,64 @@ Future<void> closeLearning(PersonalFake learning) async {
 
 void main() {
   testWidgets(
+    'Home retries a failed profile and switches from N4 to N5 without showing a stale CTA',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 740);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final learning = PersonalFake()..profile = const UserProfile(level: 'N4');
+      final practice = FakePracticeStorageRepository(
+        initialQuestions: [
+          CuratedPracticeQuestion(
+            id: 'q4',
+            grammarId: 'item1',
+            contentVersion: 1,
+            type: PracticeBankType.mcq,
+            prompt: 'N4 test',
+            options: ['a', 'b'],
+            correctOptionIndex: 0,
+            explanationVi: 'sample',
+          ),
+        ],
+      );
+      addTearDown(practice.dispose);
+      var fail = true;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            grammarRepositoryProvider.overrideWithValue(LongCatalog()),
+            learningRepositoryProvider.overrideWithValue(learning),
+            practiceStorageRepositoryProvider.overrideWithValue(practice),
+            profileProvider.overrideWith(
+              (ref) => fail
+                  ? Stream.error(StateError('failed profile'))
+                  : learning.watchProfile(),
+            ),
+          ],
+          child: const BunlyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa đọc được bài học.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('daily-start')), findsNothing);
+      fail = false;
+      await tester.tap(find.text('Thử lại'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hôm nay · N4'), findsOneWidget);
+      expect(find.text('Luyện 1 câu'), findsOneWidget);
+      await learning.saveProfile(const UserProfile(level: 'N5'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hôm nay · N5'), findsOneWidget);
+      expect(find.text('Bắt đầu · 2 phút').hitTestable(), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('daily-start')));
+      await tester.pumpAndSettle();
+      expect(find.text('写真を撮ってください。').hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await closeLearning(learning);
+    },
+  );
+  testWidgets(
     'tabs retain search and scroll; detail hides navigation and back restores context',
     (tester) async {
       final learning = PersonalFake();
@@ -60,7 +119,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Một mẫu ngữ pháp, một bước học tiếp.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('daily-start')), findsOneWidget);
+      expect(find.text('Hôm nay · N5'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('daily-start')));
+      await tester.pumpAndSettle();
+      expect(find.text('Xin phép tự chụp ảnh'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         0,
@@ -117,6 +182,24 @@ void main() {
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         1,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('grammar-search')),
+        'not-a-real-pattern',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chỉ mẫu đã lưu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Không tìm thấy mẫu phù hợp.'), findsOneWidget);
+      await tester.tap(find.text('Xóa tìm kiếm và bộ lọc'));
+      await tester.pumpAndSettle();
+      expect(find.text('N5 · 〜例文0'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('grammar-search')))
+            .controller!
+            .text,
+        isEmpty,
       );
       await tester.pumpWidget(const SizedBox());
       await closeLearning(learning);
@@ -199,10 +282,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tiến độ'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Đã bắt đầu 2/2 mẫu trong kho hiện có.'),
-        findsOneWidget,
-      );
+      expect(find.text('Đã bắt đầu 1/1 mẫu N5'), findsOneWidget);
+      await tester.tap(find.text('Tất cả cấp độ'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã bắt đầu 2/2 mẫu'), findsOneWidget);
       final progressScroll = find
           .descendant(
             of: find.byKey(const PageStorageKey('progress')),
@@ -210,12 +293,12 @@ void main() {
           )
           .first;
       await tester.scrollUntilVisible(
-        find.textContaining('Chưa có dữ liệu để tính tỷ lệ trả lời đúng'),
+        find.textContaining('Chưa có bài luyện trong 7 ngày qua.'),
         200,
         scrollable: progressScroll,
       );
       expect(
-        find.textContaining('Chưa có dữ liệu để tính tỷ lệ trả lời đúng'),
+        find.textContaining('Chưa có bài luyện trong 7 ngày qua.'),
         findsOneWidget,
       );
       expect(find.textContaining('%'), findsNothing);
@@ -414,6 +497,11 @@ void main() {
         EnginePhase.sendSemanticsUpdate,
         const Duration(seconds: 5),
       );
+      expect(find.text('N5 · 〜たい'), findsOneWidget);
+      expect(find.text('Đã nắm'), findsNothing);
+      expect(find.text('Cần ôn'), findsNothing);
+      await tester.tap(find.text('N5 · 〜たい'));
+      await tester.pumpAndSettle();
       expect(find.text('Mới'), findsWidgets);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();

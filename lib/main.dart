@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app/bunly_app.dart';
 import 'app/config.dart';
 import 'app/providers.dart';
+import 'features/practice/data/local_scene.dart';
 import 'features/settings/data/local_app_settings_repository.dart';
 
 Future<void> main() async {
@@ -27,6 +28,16 @@ Future<void> main() async {
       ProviderScope(
         overrides: [
           configProvider.overrideWithValue(config),
+          sceneStoreProvider.overrideWith((ref) {
+            final user = ref.watch(userProvider).valueOrNull;
+            return user == null
+                ? null
+                : LocalSceneStore(
+                    ref.watch(databaseProvider),
+                    config.namespace,
+                    user.id,
+                  );
+          }),
           appSettingsRepositoryProvider.overrideWith(
             (ref) => LocalAppSettingsRepository(ref.watch(databaseProvider)),
           ),

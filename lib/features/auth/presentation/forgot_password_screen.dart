@@ -171,7 +171,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              'Đã kiểm tra email hợp lệ. Chế độ hiện tại chưa kết nối máy chủ Supabase nên chưa gửi email đặt lại thật.',
+                              'Email đúng định dạng. Bản xem thử sẽ không gửi thư.',
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(color: colors.onSurfaceVariant),
                             ),
@@ -185,9 +185,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                                   ),
                                 ),
                               ),
-                              child: const Text(
-                                'Xem màn hình đặt lại mật khẩu (S04b)',
-                              ),
+                              child: const Text('Xem thử đặt lại mật khẩu'),
                             ),
                           ],
                         ),

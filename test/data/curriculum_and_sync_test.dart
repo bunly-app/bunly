@@ -152,16 +152,34 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Mọi nhóm'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(PopupMenuItem<String>),
+      findsNWidgets(categories.length + 1),
+    );
     for (final rawSlug in categories) {
       if (rawSlug.contains('_')) {
-        expect(find.widgetWithText(FilterChip, rawSlug), findsNothing);
+        expect(
+          find.widgetWithText(PopupMenuItem<String>, rawSlug),
+          findsNothing,
+        );
       }
     }
-    expect(find.widgetWithText(FilterChip, 'Trợ từ'), findsOneWidget);
     expect(
-      find.widgetWithText(FilterChip, 'Nguyên nhân & Tương phản'),
+      find.widgetWithText(PopupMenuItem<String>, 'Trợ từ'),
       findsOneWidget,
     );
+    expect(
+      find.widgetWithText(PopupMenuItem<String>, 'Nguyên nhân & Tương phản'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Trợ từ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Trợ từ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trợ từ'), findsOneWidget);
+    expect(find.text('Mọi nhóm'), findsNothing);
   });
 
   test(
@@ -279,6 +297,7 @@ void main() {
 
       for (final (size, scale) in [
         (const Size(320, 640), 2.0),
+        (const Size(360, 740), 1.0),
         (const Size(1024, 768), 1.4),
       ]) {
         tester.view.devicePixelRatio = 1;
@@ -315,15 +334,23 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        if (size.width == 360) {
+          final start = find.byKey(const ValueKey('start-curated-practice'));
+          expect(start.hitTestable(), findsOneWidget);
+          expect(
+            tester.getBottomRight(start).dy,
+            lessThanOrEqualTo(size.height),
+          );
+        }
         final setupScroll = find.byType(Scrollable).first;
         await tester.scrollUntilVisible(
-          find.text('Theo mẫu đang chọn'),
+          find.text('Theo mẫu'),
           180,
           scrollable: setupScroll,
         );
-        await tester.ensureVisible(find.text('Theo mẫu đang chọn'));
+        await tester.ensureVisible(find.text('Theo mẫu'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Theo mẫu đang chọn'));
+        await tester.tap(find.text('Theo mẫu'));
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           find.byType(DropdownButtonFormField<String>),

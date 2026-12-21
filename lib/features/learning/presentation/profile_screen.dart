@@ -229,54 +229,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Chọn chế độ hiển thị Sáng, Tối hoặc tự động theo thiết bị.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
                       const SizedBox(height: 12),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          ChoiceChip(
-                            key: const ValueKey('theme-chip-system'),
-                            avatar: const Icon(
-                              Icons.brightness_auto_outlined,
-                              size: 16,
+                          for (final (pref, label) in [
+                            (AppThemePreference.system, 'Theo hệ thống'),
+                            (AppThemePreference.light, 'Sáng'),
+                            (AppThemePreference.dark, 'Tối'),
+                          ])
+                            ChoiceChip(
+                              key: ValueKey('theme-chip-${pref.name}'),
+                              label: Text(label),
+                              selected: themePref == pref,
+                              onSelected: (_) => ref
+                                  .read(themeControllerProvider.notifier)
+                                  .setPreference(pref),
                             ),
-                            label: const Text('Theo hệ thống'),
-                            selected: themePref == AppThemePreference.system,
-                            onSelected: (_) => ref
-                                .read(themeControllerProvider.notifier)
-                                .setPreference(AppThemePreference.system),
-                          ),
-                          ChoiceChip(
-                            key: const ValueKey('theme-chip-light'),
-                            avatar: const Icon(
-                              Icons.light_mode_outlined,
-                              size: 16,
-                            ),
-                            label: const Text('Sáng'),
-                            selected: themePref == AppThemePreference.light,
-                            onSelected: (_) => ref
-                                .read(themeControllerProvider.notifier)
-                                .setPreference(AppThemePreference.light),
-                          ),
-                          ChoiceChip(
-                            key: const ValueKey('theme-chip-dark'),
-                            avatar: const Icon(
-                              Icons.dark_mode_outlined,
-                              size: 16,
-                            ),
-                            label: const Text('Tối'),
-                            selected: themePref == AppThemePreference.dark,
-                            onSelected: (_) => ref
-                                .read(themeControllerProvider.notifier)
-                                .setPreference(AppThemePreference.dark),
-                          ),
                         ],
                       ),
                     ],
@@ -445,18 +415,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                           ),
                           icon: const Icon(Icons.login_outlined),
-                          label: const Text(
-                            'Mở giao diện Đăng nhập & Xác thực',
-                          ),
+                          label: const Text('Xem thử đăng nhập'),
                         ),
                     ],
-                  ),
-                  const SizedBox(height: 16),
-                  const LearningNotice(
-                    title: 'Lộ trình & thói quen học',
-                    icon: Icons.person_outline,
-                    message:
-                        'Cập nhật trình độ JLPT mục tiêu và thời lượng học mỗi ngày. Dữ liệu lưu trực tiếp trên thiết bị.',
                   ),
                 ],
               ),

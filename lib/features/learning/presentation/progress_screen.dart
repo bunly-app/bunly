@@ -8,6 +8,8 @@ import '../../practice/domain/practice_engine.dart';
 import '../../practice/domain/practice_storage.dart';
 import '../../practice/presentation/practice_history_screen.dart';
 import '../domain/personal_repository.dart';
+import '../domain/learning_overview.dart';
+import '../../practice/presentation/practice_screen.dart';
 import 'learning_widgets.dart';
 import 'profile_screen.dart';
 
@@ -22,7 +24,7 @@ class ProgressScreen extends ConsumerStatefulWidget {
 
 class _ProgressScreenState extends ConsumerState<ProgressScreen> {
   LearningStatus? selected;
-
+  bool allLevels = false;
   @override
   Widget build(BuildContext context) {
     final overview = ref.watch(learningOverviewProvider);
@@ -30,8 +32,20 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
     final attemptsAsync = ref.watch(practiceAttemptsProvider);
     final reviewAsync = ref.watch(reviewStatesProvider);
     final colors = Theme.of(context).colorScheme;
-    final tones = BunlyTones.of(context);
 
+    if ([profile, attemptsAsync, reviewAsync].any((state) => state.hasError)) {
+      return LearningError(
+        message: 'Chưa đọc được tiến độ.',
+        onRetry: () {
+          ref.invalidate(profileProvider);
+          ref.invalidate(practiceAttemptsProvider);
+          ref.invalidate(reviewStatesProvider);
+        },
+      );
+    }
+    if ([profile, attemptsAsync, reviewAsync].any((state) => state.isLoading)) {
+      return _ProgressSkeleton(controller: widget.scrollController);
+    }
     final attempts =
         attemptsAsync.valueOrNull ?? const <PracticeAttemptEntry>[];
     final reviewStates = reviewAsync.valueOrNull ?? const <ReviewStateEntry>[];
@@ -42,11 +56,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
     );
 
     return overview.when(
-      loading: () => _ProgressSkeleton(
-        controller: widget.scrollController,
-        colors: colors,
-        tones: tones,
-      ),
+      loading: () => _ProgressSkeleton(controller: widget.scrollController),
       error: (_, _) => LearningError(
         message: 'Chưa đọc được tiến độ.',
         onRetry: () {
@@ -54,158 +64,70 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
           ref.invalidate(learningSummaryProvider);
         },
       ),
-      data: (data) {
+      data: (overviewData) {
+        final user = profile.requireValue;
+        final level = user.level;
+        final data = LearningOverview(
+          overviewData.points.where(
+            (point) => allLevels || point.level == level,
+          ),
+          overviewData.summary,
+        );
         final masteredCount = data.withStatus(LearningStatus.mastered).length;
         final learningCount = data.withStatus(LearningStatus.learning).length;
         final reviewCount = data.withStatus(LearningStatus.review).length;
         final freshCount = data.withStatus(LearningStatus.fresh).length;
         final pointById = <String, GrammarPoint>{
-          for (final p in data.points) p.id: p,
+          for (final p in overviewData.points) p.id: p,
         };
 
-        final hasAccuracyData = analytics.overall.independentAnswered > 0;
-        final weekPercent = analytics.last7Days.accuracyPercent;
-        final allPercent = analytics.overall.accuracyPercent;
+        final week = analytics.last7Days;
+        final total = analytics.overall;
 
         return LearningPage(
           storageKey: 'progress',
           controller: widget.scrollController,
           children: [
-            PageHeading(
+            LearningHeading(
               'Tiến độ học tập',
-              'Trạng thái bạn tự đánh giá, tách biệt với kết quả bài luyện.',
-              trailing: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainer,
-                  shape: BoxShape.circle,
+              trailing: TextButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ProfileScreen(),
+                  ),
                 ),
-                child: Icon(Icons.insights, color: colors.primary),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                icon: const Icon(Icons.tune_rounded),
+                label: Text('${user.dailyMinutes} phút/ngày'),
               ),
-            ),
-            profile.when(
-              data: (p) => Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final compact =
-                        constraints.maxWidth < 320 ||
-                        MediaQuery.textScalerOf(context).scale(1) > 1.35;
-                    final badge = Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        p.level,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? colors.onPrimaryContainer
-                              : colors.onPrimary,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    );
-                    final info = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Lộ trình ${p.level}',
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        Text(
-                          'Mục tiêu: ${p.dailyMinutes} phút/ngày',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
-                        ),
-                      ],
-                    );
-                    final action = TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const ProfileScreen(),
-                        ),
-                      ),
-                      child: const Text('Đổi lộ trình'),
-                    );
-                    if (compact) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              badge,
-                              const SizedBox(width: 12),
-                              Expanded(child: info),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: action,
-                          ),
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        badge,
-                        const SizedBox(width: 12),
-                        Expanded(child: info),
-                        action,
-                      ],
-                    );
-                  },
-                ),
-              ),
-              loading: () => const SizedBox.shrink(),
-              error: (_, _) => const SizedBox.shrink(),
             ),
             LearningSection(
               children: [
+                Text(
+                  'Tự đánh giá',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      'Mức ghi nhớ ${profile.valueOrNull?.level ?? 'N5'}',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    for (final all in [false, true])
+                      ChoiceChip(
+                        label: Text(all ? 'Tất cả cấp độ' : level),
+                        selected: all == allLevels,
+                        onSelected: (_) => setState(() {
+                          allLevels = all;
+                          selected = null;
+                        }),
                       ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainer,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        'Tự đánh giá',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.secondary,
-                        ),
-                      ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Đã bắt đầu ${data.started}/${data.points.length} mẫu trong kho hiện có.',
+                  'Đã bắt đầu ${data.started}/${data.points.length} mẫu${allLevels ? '' : ' $level'}',
                 ),
                 const SizedBox(height: 12),
                 if (data.points.isNotEmpty)
@@ -220,8 +142,8 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final columns =
-                        constraints.maxWidth >= 280 &&
-                            MediaQuery.textScalerOf(context).scale(1) <= 1.5
+                        constraints.maxWidth >= 260 &&
+                            MediaQuery.textScalerOf(context).scale(1) <= 1.15
                         ? 2
                         : 1;
                     return Wrap(
@@ -253,13 +175,6 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                     );
                   },
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  '“Đã nắm” là lựa chọn của bạn, chưa phải điểm kiểm tra hay độ chính xác.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
               ],
             ),
             const SizedBox(height: 16),
@@ -289,221 +204,137 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             ],
             LearningSection(
               children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Thực chiến 7 ngày qua',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainer,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        'Kiểm tra thực tế',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.secondary,
-                        ),
-                      ),
-                    ),
-                  ],
+                Text(
+                  'Bài luyện 7 ngày qua',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(height: 8),
-                if (!hasAccuracyData)
-                  Text(
-                    'Chưa có dữ liệu để tính tỷ lệ trả lời đúng. Hãy hoàn thành câu hỏi trong bài luyện tập chuẩn để xem kết quả lần đầu và lịch SRS.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  )
-                else
-                  Text(
-                    '7 ngày qua: ${analytics.last7Days.independentCorrect}/${analytics.last7Days.independentAnswered} câu lần đầu đúng · Tổng thể: ${analytics.overall.independentCorrect}/${analytics.overall.independentAnswered} câu đạt ($allPercent%).',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
                 const SizedBox(height: 12),
-                _PracticeMetricRow(
-                  icon: Icons.check_circle_outline,
-                  title: 'Quiz MCQ & Điền khuyết',
-                  subtitle: hasAccuracyData
-                      ? 'Lần đầu đúng: ${analytics.overall.independentCorrect}/${analytics.overall.independentAnswered} · Bỏ qua: ${analytics.overall.skippedCount} · Thử lại: ${analytics.overall.retryCount}'
-                      : 'Chưa có lượt trả lời độc lập nào được lưu.',
-                  statusText: hasAccuracyData
-                      ? '${weekPercent ?? allPercent}%'
-                      : 'Chưa làm',
-                  colors: colors,
-                ),
-                const SizedBox(height: 8),
-                _PracticeMetricRow(
-                  icon: Icons.edit_note_outlined,
-                  title: 'Viết câu & Dịch thuật',
-                  subtitle: 'Nhật ký góp ý AI chưa kết nối.',
-                  statusText: 'Chưa nối',
-                  colors: colors,
-                ),
-                const SizedBox(height: 8),
-                _PracticeMetricRow(
-                  icon: Icons.mic_none_outlined,
-                  title: 'Voice phản xạ ngữ cảnh',
-                  subtitle: 'Thu âm / ASR chưa kết nối.',
-                  statusText: 'Chưa nối',
-                  colors: colors,
-                ),
+                if (week.independentAnswered == 0)
+                  const Text('Chưa có bài luyện trong 7 ngày qua.')
+                else
+                  _PracticeMetricRow(
+                    icon: Icons.task_alt,
+                    title: 'Đúng ngay lần đầu',
+                    subtitle:
+                        '${week.independentCorrect}/${week.independentAnswered} câu · Tất cả cấp độ',
+                    statusText: '${week.accuracyPercent}%',
+                    colors: colors,
+                  ),
+                if (total.independentAnswered > 0) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Từ trước đến nay · ${total.independentCorrect}/${total.independentAnswered} câu đúng lần đầu',
+                  ),
+                  Text(
+                    'Bỏ qua ${total.skippedCount} · Thử lại ${total.retryCount}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ] else ...[
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PracticeSetupScreen(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Chọn bài luyện'),
+                  ),
+                ],
               ],
             ),
-            const SizedBox(height: 16),
-            LearningSection(
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          size: 20,
-                          color: colors.error,
+            if (analytics.weakGrammars.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Mẫu từng nhầm',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              for (final stat in analytics.weakGrammars.take(3))
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              pointById[stat.grammarId]?.pattern ??
+                                  'Mẫu chưa tải',
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            Text(
+                              'Sai lần đầu ${stat.wrongIndependentCount}/${stat.totalIndependentCount} lượt${stat.reviewState != null ? ' · ${formatSrsStageLabel(stat.reviewState!.stage)}' : ''}',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: colors.onSurfaceVariant),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 6),
-                        Flexible(
+                      ),
+                      if (stat.unresolvedWrongCount > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.errorContainer,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                           child: Text(
-                            'Trọng điểm sai sót',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                            '${stat.unresolvedWrongCount} câu sai',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: colors.onErrorContainer,
+                                  fontWeight: FontWeight.w700,
+                                ),
                           ),
                         ),
-                      ],
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.errorContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        'Cần ưu tiên',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.onErrorContainer,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (analytics.weakGrammars.isNotEmpty) ...[
-                  for (final stat in analytics.weakGrammars.take(3))
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  pointById[stat.grammarId]?.pattern ??
-                                      stat.grammarId,
-                                  style: Theme.of(context).textTheme.labelLarge
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                                Text(
-                                  'Sai lần đầu ${stat.wrongIndependentCount}/${stat.totalIndependentCount} lượt${stat.reviewState != null ? ' · ${formatSrsStageLabel(stat.reviewState!.stage)}' : ''}',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (stat.unresolvedWrongCount > 0)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.errorContainer,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                '${stat.unresolvedWrongCount} câu sai',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: colors.onErrorContainer,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                ] else
-                  Text(
-                    reviewCount > 0
-                        ? 'Bạn tự đánh dấu $reviewCount mẫu ở trạng thái Cần ôn. Sổ lỗi bài làm hiện chưa có lỗi sai.'
-                        : 'Chưa ghi nhận lỗi sai từ bài làm trên máy.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                FilledButton.tonalIcon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          const PracticeHistoryScreen(errorsOnly: true),
-                    ),
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.errorContainer,
-                    foregroundColor: colors.onErrorContainer,
-                  ),
-                  icon: const Icon(Icons.rule_outlined),
-                  label: Text(
-                    analytics.unresolvedErrorCount > 0
-                        ? 'Mở sổ lỗi cần ôn (${analytics.unresolvedErrorCount})'
-                        : 'Mở sổ lỗi cần ôn',
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const PracticeHistoryScreen(),
-                    ),
-                  ),
-                  icon: const Icon(Icons.history),
-                  label: const Text('Xem lịch sử bài làm'),
+            ],
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PracticeHistoryScreen(errorsOnly: true),
                 ),
-              ],
+              ),
+              style: analytics.unresolvedErrorCount == 0
+                  ? FilledButton.styleFrom(
+                      backgroundColor: colors.surfaceContainerLow,
+                      foregroundColor: colors.primary,
+                    )
+                  : FilledButton.styleFrom(
+                      backgroundColor: colors.errorContainer,
+                      foregroundColor: colors.onErrorContainer,
+                    ),
+              icon: const Icon(Icons.rule_outlined),
+              label: Text(
+                analytics.unresolvedErrorCount > 0
+                    ? 'Mở sổ lỗi cần ôn (${analytics.unresolvedErrorCount})'
+                    : 'Mở sổ lỗi cần ôn',
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PracticeHistoryScreen(),
+                ),
+              ),
+              icon: const Icon(Icons.history),
+              label: const Text('Xem lịch sử bài làm'),
             ),
           ],
         );
@@ -555,38 +386,33 @@ class _StatusTile extends StatelessWidget {
           selected: selected,
           button: true,
           child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: dotColor,
-                        shape: BoxShape.circle,
-                      ),
+                if (selected)
+                  Icon(Icons.check_rounded, size: 16, color: color)
+                else
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        status.label,
-                        style: TextStyle(
-                          color: color,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
+                    child: const SizedBox.square(dimension: 9),
+                  ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    status.label,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelLarge?.copyWith(color: color),
+                  ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(width: 4),
                 Text(
-                  '$count mẫu',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                  '$count',
+                  semanticsLabel: '$count mẫu',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
               ],
             ),
@@ -598,86 +424,27 @@ class _StatusTile extends StatelessWidget {
 }
 
 class _ProgressSkeleton extends StatelessWidget {
-  const _ProgressSkeleton({
-    this.controller,
-    required this.colors,
-    required this.tones,
-  });
-
+  const _ProgressSkeleton({this.controller});
   final ScrollController? controller;
-  final ColorScheme colors;
-  final BunlyTones tones;
-
   @override
   Widget build(BuildContext context) => LearningPage(
     storageKey: 'progress-loading',
     controller: controller,
-    children: [
-      const PageHeading(
-        'Tiến độ học tập',
-        'Trạng thái bạn tự đánh giá, tách biệt với kết quả bài luyện.',
+    children: const [
+      LearningHeading('Tiến độ học tập'),
+      LearningSection(
+        children: [
+          SkeletonBox(height: 24, width: 130),
+          SizedBox(height: 16),
+          SkeletonBox(height: 36),
+          SizedBox(height: 16),
+          SkeletonBox(height: 12),
+          SizedBox(height: 16),
+          SkeletonBox(height: 108),
+        ],
       ),
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: tones.subtleBorder.withValues(alpha: 0.35)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SkeletonBox(width: 140, height: 20, highlighted: true),
-            const SizedBox(height: 10),
-            const FractionallySizedBox(
-              widthFactor: 0.72,
-              child: SkeletonBox(height: 14),
-            ),
-            const SizedBox(height: 14),
-            const SkeletonBox(height: 12, borderRadius: 12),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SkeletonBox(width: 68, height: 14),
-                        SizedBox(height: 10),
-                        SkeletonBox(width: 48, height: 22),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SkeletonBox(width: 68, height: 14),
-                        SizedBox(height: 10),
-                        SkeletonBox(width: 48, height: 22),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+      SizedBox(height: 16),
+      SkeletonBox(height: 132, borderRadius: 16),
     ],
   );
 }

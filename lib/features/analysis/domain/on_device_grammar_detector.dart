@@ -492,7 +492,7 @@ class OnDeviceGrammarDetector {
       anchors: const ['たい'],
       confidence: 0.89,
       tier: _RuleTier.structural,
-      regexes: [r'たい(?:ですか|です|と思います|な)?'],
+      regexes: [r'(?<!冷|か|つめ|重|めで|ありが)たい(?:ですか|です|と思います|な)?'],
     ),
     _GrammarDetectionRule(
       idSuffix: '000000000003',

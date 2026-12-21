@@ -111,6 +111,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
     final points = catalog.hasValue && !catalog.hasError
         ? catalog.requireValue.points
         : null;
+    final voiceAvailable = ref.watch(localSpeechAvailableProvider);
     final refreshing =
         manualRefreshing || (catalog.isLoading && catalog.hasValue);
 
@@ -138,80 +139,43 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                     ),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Tooltip(
-              message: 'Cấp độ N3 sắp ra mắt',
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainer.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'N3',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant.withValues(alpha: 0.65),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'Sắp ra mắt',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontSize: 10,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
 
-    Widget categoryFilter() => SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          Icon(Icons.sell_outlined, size: 16, color: colors.secondary),
-          const SizedBox(width: 6),
-          for (final category in <String?>[null, ...categories])
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: FilterChip(
-                label: Text(
-                  category == null
-                      ? 'Mọi nhóm'
-                      : categoryNames[category] ?? category,
+    Widget categoryFilter() => PopupMenuButton<String>(
+      tooltip: 'Lọc theo nhóm',
+      initialValue: filter.category ?? '',
+      onSelected: (value) => ref.read(grammarFilterProvider.notifier).state = (
+        query: filter.query,
+        level: filter.level,
+        category: value.isEmpty ? null : value,
+      ),
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: '', child: Text('Mọi nhóm')),
+        for (final id in categories)
+          if (points == null || points.any((p) => p.category == id))
+            PopupMenuItem(value: id, child: Text(categoryNames[id] ?? id)),
+      ],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.tune, size: 20, color: colors.primary),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                categoryNames[filter.category] ?? filter.category ?? 'Mọi nhóm',
+                style: TextStyle(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w600,
                 ),
-                selected: filter.category == category,
-                onSelected: (_) =>
-                    ref.read(grammarFilterProvider.notifier).state = (
-                      query: filter.query,
-                      level: filter.level,
-                      category: category,
-                    ),
               ),
             ),
-        ],
+            const Icon(Icons.arrow_drop_down),
+          ],
+        ),
       ),
     );
 
@@ -228,6 +192,16 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  LearningHeading(
+                    'Kho ngữ pháp',
+                    trailing: points == null
+                        ? null
+                        : Text(
+                            '${points.length} mẫu',
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(color: colors.primary),
+                          ),
+                  ),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -236,36 +210,51 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                           key: const ValueKey('grammar-search'),
                           controller: query,
                           decoration: InputDecoration(
-                            labelText: 'Tìm mẫu hoặc ý nghĩa',
+                            labelText: 'Tìm mẫu hoặc nghĩa',
+                            labelStyle: Theme.of(context).textTheme.bodyMedium,
                             prefixIcon: const Icon(Icons.search),
-                            suffixIcon: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (query.text.isNotEmpty)
-                                  IconButton(
-                                    tooltip: 'Xóa tìm kiếm',
-                                    icon: const Icon(Icons.close, size: 18),
-                                    onPressed: () {
-                                      query.clear();
-                                      ref
-                                          .read(grammarFilterProvider.notifier)
-                                          .state = (
-                                        query: '',
-                                        level: filter.level,
-                                        category: filter.category,
-                                      );
-                                      setState(() {});
-                                    },
+                            suffixIcon: query.text.isEmpty && !voiceAvailable
+                                ? null
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (query.text.isNotEmpty)
+                                        IconButton(
+                                          tooltip: 'Xóa tìm kiếm',
+                                          icon: const Icon(
+                                            Icons.close,
+                                            size: 18,
+                                          ),
+                                          onPressed: () {
+                                            query.clear();
+                                            ref
+                                                .read(
+                                                  grammarFilterProvider
+                                                      .notifier,
+                                                )
+                                                .state = (
+                                              query: '',
+                                              level: filter.level,
+                                              category: filter.category,
+                                            );
+                                            setState(() {});
+                                          },
+                                        ),
+                                      if (voiceAvailable)
+                                        IconButton(
+                                          key: const ValueKey(
+                                            'grammar-voice-search',
+                                          ),
+                                          tooltip:
+                                              'Tìm bằng giọng nói tiếng Nhật',
+                                          icon: const Icon(
+                                            Icons.mic_none_outlined,
+                                          ),
+                                          color: colors.primary,
+                                          onPressed: _voiceSearch,
+                                        ),
+                                    ],
                                   ),
-                                IconButton(
-                                  key: const ValueKey('grammar-voice-search'),
-                                  tooltip: 'Tìm bằng giọng nói tiếng Nhật',
-                                  icon: const Icon(Icons.mic_none_outlined),
-                                  color: colors.primary,
-                                  onPressed: _voiceSearch,
-                                ),
-                              ],
-                            ),
                           ),
                           onChanged: (value) {
                             ref.read(grammarFilterProvider.notifier).state = (
@@ -301,23 +290,28 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                   levelFilter(),
-                  const SizedBox(height: 8),
-                  categoryFilter(),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilterChip(
-                      avatar: Icon(
-                        savedOnly ? Icons.bookmark : Icons.bookmark_border,
-                        size: 16,
-                        color: savedOnly ? colors.primary : colors.secondary,
+                  Wrap(
+                    spacing: 12,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      categoryFilter(),
+                      FilterChip(
+                        avatar: Icon(
+                          savedOnly ? Icons.bookmark : Icons.bookmark_border,
+                          size: 16,
+                          color: savedOnly
+                              ? colors.onPrimary
+                              : colors.secondary,
+                        ),
+                        label: const Text('Chỉ mẫu đã lưu'),
+                        selected: savedOnly,
+                        onSelected: (value) =>
+                            setState(() => savedOnly = value),
                       ),
-                      label: const Text('Chỉ mẫu đã lưu'),
-                      selected: savedOnly,
-                      onSelected: (value) => setState(() => savedOnly = value),
-                    ),
+                    ],
                   ),
                   if (catalog.hasValue &&
                       !catalog.hasError &&
@@ -446,11 +440,29 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                           .toList()
                     : allPoints;
                 if (visiblePoints.isEmpty) {
-                  return const SliverToBoxAdapter(
+                  final filtered =
+                      savedOnly ||
+                      filter.level != null ||
+                      filter.category != null ||
+                      filter.query.isNotEmpty;
+                  return SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(18, 0, 18, 32),
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
                       child: LearningSection(
-                        children: [Text('Không tìm thấy mẫu phù hợp.')],
+                        children: [
+                          const Text('Không tìm thấy mẫu phù hợp.'),
+                          if (filtered)
+                            TextButton(
+                              onPressed: () {
+                                query.clear();
+                                FocusScope.of(context).unfocus();
+                                ref.read(grammarFilterProvider.notifier).state =
+                                    (query: '', level: null, category: null);
+                                setState(() => savedOnly = false);
+                              },
+                              child: const Text('Xóa tìm kiếm và bộ lọc'),
+                            ),
+                        ],
                       ),
                     ),
                   );
@@ -458,41 +470,8 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                 return SliverPadding(
                   padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
                   sliver: SliverList.builder(
-                    itemCount: visiblePoints.length + 1,
+                    itemCount: visiblePoints.length,
                     itemBuilder: (context, index) {
-                      if (index == visiblePoints.length) {
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: colors.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.tips_and_updates_outlined,
-                                  size: 18,
-                                  color: colors.primary,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Mẹo nhỏ: Chạm vào một cấu trúc để xem công thức, ví dụ đối chiếu và lưu ghi chú cá nhân.',
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }
-
                       final point = visiblePoints[index];
                       final data = summary.valueOrNull;
                       final isFirst = index == 0;

@@ -50,7 +50,7 @@ class BunlyLogoMark extends StatelessWidget {
             ),
             child: Text(
               '文',
-              style: TextStyle(
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: dark ? colors.onPrimaryContainer : colors.onPrimary,
                 fontSize: size * 0.5,
                 fontWeight: FontWeight.w700,
@@ -64,6 +64,41 @@ class BunlyLogoMark extends StatelessWidget {
   }
 }
 
+/// The same lockup appears at launch, on account screens and on all four tabs.
+class BunlyWordmark extends StatelessWidget {
+  const BunlyWordmark({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      label: 'Bunly',
+      header: true,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const BunlyLogoMark(size: 34),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              'Bunly',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontSize: 23,
+                letterSpacing: -0.65,
+                height: 1.18,
+                fontWeight: FontWeight.w800,
+                color: colors.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class BunlyBrand extends StatelessWidget {
   const BunlyBrand({super.key, this.subtitle = 'Học ngữ pháp qua câu thật'});
 
@@ -71,35 +106,17 @@ class BunlyBrand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const BunlyLogoMark(size: 68, borderRadius: 18, withShadow: true),
-        const SizedBox(height: 12),
-        Text(
-          'ぶんぽう',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: colors.secondary,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 3,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          'Bunly',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w800,
-            color: colors.onSurface,
-          ),
-        ),
-        const SizedBox(height: 4),
+        const BunlyWordmark(),
+        const SizedBox(height: 10),
         Text(
           subtitle,
           textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );

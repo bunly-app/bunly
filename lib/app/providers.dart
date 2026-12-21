@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 
 import 'package:flutter/material.dart' show ThemeMode;
@@ -8,6 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/database/app_database.dart';
+import '../features/practice/domain/scene_session.dart';
+import '../features/practice/domain/intent_coach.dart';
+import '../features/practice/data/local_scene.dart';
 import '../features/analysis/data/catalog_sentence_preview.dart';
 import '../features/analysis/data/supabase_grammar_analysis_repository.dart';
 import '../features/analysis/domain/grammar_analysis.dart';
@@ -80,6 +85,8 @@ final scanJapaneseTextProvider = Provider<ScanJapaneseText>(
   (ref) => ScanJapaneseText(ref.watch(ocrRepositoryProvider)),
 );
 
+// No verified offline Japanese recognizer in this build.
+final localSpeechAvailableProvider = Provider<bool>((ref) => false);
 final speechRepositoryProvider = Provider<SpeechRepository>(
   (ref) => MethodChannelSpeechRepository(),
 );
@@ -111,6 +118,20 @@ final analysisQuotaProvider = FutureProvider.autoDispose<AnalysisQuotaStatus?>((
   if (repo == null) return null;
   return GetAnalysisQuota(repo)();
 });
+
+final intentCoachProvider = Provider<IntentCoach>(
+  (ref) => IntentCoach(LocalIntentModel().predict),
+);
+
+final sceneBridgeProvider = Provider<SceneBridge?>(
+  (ref) => kDebugMode && !ref.watch(configProvider).connected
+      ? UsbSceneBridge()
+      : null,
+);
+final sceneStoreProvider = Provider<SceneStore?>((ref) => null);
+final checkpointProvider = FutureProvider.autoDispose<LessonCheckpoint?>(
+  (ref) async => ref.watch(sceneStoreProvider)?.read(),
+);
 
 final configProvider = Provider<AppConfig>((ref) => const AppConfig());
 final databaseProvider = Provider<AppDatabase>((ref) {

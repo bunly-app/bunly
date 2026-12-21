@@ -90,7 +90,7 @@ class EmailVerificationScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Tài khoản cần xác nhận email trước khi mở phiên đăng nhập đồng bộ.',
+                      'Xác nhận email trước khi đăng nhập để đồng bộ bài học.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: colors.onSurfaceVariant,
@@ -143,7 +143,7 @@ class EmailVerificationScreen extends ConsumerWidget {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Đang xem trước luồng S03 khi chưa kết nối máy chủ Supabase; chưa có email thật nào được gửi đi.',
+                                'Bản xem thử · Chưa gửi email xác nhận.',
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(color: colors.onSurfaceVariant),
                               ),
@@ -152,45 +152,12 @@ class EmailVerificationScreen extends ConsumerWidget {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(14),
+                    if (!previewMode) ...[
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Mở liên kết trong thư từ Bunly, rồi quay lại đăng nhập. Nếu chưa thấy thư, hãy kiểm tra mục thư rác.',
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'HƯỚNG DẪN XÁC NHẬN',
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: colors.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '1. Mở Hộp thư đến (hoặc Thư rác / Spam) tìm email từ Bunly.',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '2. Nhấn vào liên kết xác nhận để kích hoạt tài khoản.',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '3. Quay lại Bunly và chọn "Đã xác nhận — Đến đăng nhập".',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
+                    ],
                     if (errorMessage != null) ...[
                       const SizedBox(height: 12),
                       Container(
@@ -220,42 +187,33 @@ class EmailVerificationScreen extends ConsumerWidget {
                       ),
                     ],
                     const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: state.isLoading
-                          ? null
-                          : () {
-                              if (previewMode) {
-                                ScaffoldMessenger.of(context)
-                                  ..clearSnackBars()
-                                  ..showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Gửi lại email cần chế độ kết nối Supabase.',
-                                      ),
-                                    ),
-                                  );
-                                return;
-                              }
-                              ref
-                                  .read(
-                                    emailVerificationControllerProvider
-                                        .notifier,
-                                  )
-                                  .resend(displayEmail);
-                            },
-                      icon: state.isLoading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.send_outlined),
-                      label: Text(
-                        state.isLoading
-                            ? 'Đang gửi lại…'
-                            : 'Gửi lại email xác nhận',
+                    if (!previewMode)
+                      FilledButton.icon(
+                        onPressed: state.isLoading
+                            ? null
+                            : () {
+                                ref
+                                    .read(
+                                      emailVerificationControllerProvider
+                                          .notifier,
+                                    )
+                                    .resend(displayEmail);
+                              },
+                        icon: state.isLoading
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.send_outlined),
+                        label: Text(
+                          state.isLoading
+                              ? 'Đang gửi lại…'
+                              : 'Gửi lại email xác nhận',
+                        ),
                       ),
-                    ),
                     const SizedBox(height: 10),
                     OutlinedButton(
                       onPressed: state.isLoading
@@ -263,7 +221,11 @@ class EmailVerificationScreen extends ConsumerWidget {
                           : () => Navigator.of(
                               context,
                             ).pop(EmailVerificationNextAction.signIn),
-                      child: const Text('Đã xác nhận — Đến đăng nhập'),
+                      child: Text(
+                        previewMode
+                            ? 'Về đăng nhập'
+                            : 'Đã xác nhận — Đến đăng nhập',
+                      ),
                     ),
                     const SizedBox(height: 6),
                     TextButton(
