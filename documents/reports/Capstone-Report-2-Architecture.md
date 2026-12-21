@@ -212,3 +212,5 @@ Các trở ngại môi trường và kết quả cuối được ghi trong `M2-V
 ### 3.4. Chuyển tiếp M3
 
 OCR tiếng Nhật, xác nhận/sửa văn bản, phát hiện ngữ pháp qua Edge Function/LLM, hạn mức server, conflict đa thiết bị, đánh giá AI và hiệu năng tiếp tục ở M3. Practice/lịch ôn, lộ trình đầy đủ, nhắc nhở và Free/Pro vẫn là các yêu cầu MVP phải theo dõi; không tự chuyển thành tùy chọn. Phân công chi tiết ở `../planning/TEAM-M2-M3-Delivery-Plan.md`.
+
+**Đối chiếu sau M2, ngày 21/12/2026.** [Bản thử Android v0.4.0-demo.1](https://github.com/bunly-app/bunly/releases/tag/v0.4.0-demo.1) gắn với [commit 4a7a41b](https://github.com/bunly-app/bunly/commit/4a7a41baa190d24890ef5fdda0a221314603d454) trên nhánh `dev`. [GitHub Actions](https://github.com/bunly-app/bunly/actions/runs/50798326723) đã chạy phân tích tĩnh, kiểm thử Flutter và đóng gói APK ngoại tuyến thành công. Bản Bunly Demo riêng cho Samsung A11 đã được thử qua hội thoại và hai câu ôn tập. Các kết quả này chỉ áp dụng cho chế độ demo và giữ nguyên trạng thái nghiệm thu M2 ở mục 3.3.
