@@ -26,6 +26,12 @@ void main() {
       );
       expect(await LocalSceneStore(db, 'demo', 'B').read(), isNull);
       expect(await LocalSceneStore(db, 'connected', 'A').read(), isNull);
+      final progressed = point.rememberFlash(help: true, retry: true);
+      await store.save(progressed);
+      final restored = await LocalSceneStore(db, 'demo', 'A').read();
+      expect(restored?.toJson(), progressed.toJson());
+      expect(await LocalSceneStore(db, 'demo', 'B').read(), isNull);
+      expect(await LocalSceneStore(db, 'connected', 'A').read(), isNull);
       await store.save(null);
       expect(await store.read(), isNull);
       expect((await home.watchSummary().first).saved, isEmpty);

@@ -61,11 +61,26 @@ class LessonCheckpoint {
     this.run, {
     required this.repaired,
     required this.hintUsed,
+    this.flashHelp = false,
+    this.flashRetry = false,
   });
   final String run;
   final bool repaired;
   final bool hintUsed;
+  final bool flashHelp, flashRetry;
+
+  LessonCheckpoint rememberFlash({bool help = false, bool retry = false}) =>
+      LessonCheckpoint(
+        run,
+        repaired: repaired,
+        hintUsed: hintUsed,
+        flashHelp: flashHelp || help,
+        flashRetry: flashRetry || retry,
+      );
+
   String get contextLine {
+    if (flashHelp) return 'Bạn đã xem gợi ý cho câu hỏi về đèn flash.';
+    if (flashRetry) return 'Bạn đang sửa câu hỏi về đèn flash.';
     if (hintUsed) {
       return repaired
           ? 'Bạn vừa sửa câu xin phép chụp ảnh với gợi ý.'
@@ -77,14 +92,20 @@ class LessonCheckpoint {
   }
 
   String summary({required bool hint, required bool retried}) {
-    if (hint || hintUsed) return 'Bạn đã dùng gợi ý. Thử hỏi lại vào ngày mai.';
-    if (retried) return 'Bạn đã sửa được câu hỏi về đèn flash.';
+    if (hint || flashHelp || hintUsed) {
+      return 'Bạn đã dùng gợi ý. Thử hỏi lại vào ngày mai.';
+    }
+    if (retried || flashRetry) return 'Bạn đã sửa được câu hỏi về đèn flash.';
     return 'Bạn tự hỏi về đèn flash đúng ngay lần đầu.';
   }
 
   Map<String, Object> toJson() => {
     'scene': 'museum.permission.v1',
-    'v': 1,
+    'v': flashHelp || flashRetry ? 2 : 1,
+    if (flashHelp || flashRetry) ...{
+      'flashHelp': flashHelp,
+      'flashRetry': flashRetry,
+    },
     'run': run,
     'next': 'flash',
     'revision': repaired ? 2 : 1,
@@ -102,6 +123,8 @@ class LessonCheckpoint {
       run,
       repaired: data['branch'] == 'repaired_request',
       hintUsed: data['hintUsed'] as bool,
+      flashHelp: data['flashHelp'] == true,
+      flashRetry: data['flashRetry'] == true,
     );
     final expected = result.toJson();
     if (data.length != expected.length ||

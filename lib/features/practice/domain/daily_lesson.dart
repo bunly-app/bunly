@@ -10,6 +10,32 @@ typedef DailyLesson = ({
   PracticeSessionSource source,
 });
 
+/// A completed pair is evidence of practice, not proof of mastery.
+/// Only the current bank version and first independent answers qualify.
+bool practicedPairToday(
+  List<CuratedPracticeQuestion> pair,
+  Iterable<PracticeAttemptEntry> attempts,
+  DateTime now,
+) {
+  if (pair.length != 2 || pair.first.id == pair.last.id) return false;
+  final today = now.toLocal();
+  return pair.every(
+    (q) => attempts.any((a) {
+      final local = a.attemptedAt.toLocal();
+      return a.isFirstIndependent &&
+          !a.isSkipped &&
+          a.retryOf == null &&
+          a.grammarId == q.grammarId &&
+          a.questionId == q.id &&
+          a.contentVersion == q.contentVersion &&
+          !local.isAfter(today) &&
+          local.year == today.year &&
+          local.month == today.month &&
+          local.day == today.day;
+    }),
+  );
+}
+
 DailyLesson chooseLesson({
   required String level,
   required bool resume,

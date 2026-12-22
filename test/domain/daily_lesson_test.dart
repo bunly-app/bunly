@@ -51,6 +51,43 @@ void main() {
     dueAt: DateTime.utc(2025),
     updatedAt: DateTime.utc(2025),
   );
+  test('only two distinct current independent attempts today count', () {
+    final pair = bank.take(2).toList();
+    final now = DateTime(2026, 12, 22, 0, 5);
+    PracticeAttemptEntry attempt(
+      int index, {
+      int minutes = 1,
+      bool skipped = false,
+      bool retry = false,
+      bool stale = false,
+    }) {
+      final q = pair[index];
+      return PracticeAttemptEntry(
+        attemptId: 'id$index',
+        questionId: q.id,
+        grammarId: q.grammarId,
+        contentVersion: q.contentVersion + (stale ? 1 : 0),
+        sessionId: 's',
+        isCorrect: true,
+        isSkipped: skipped,
+        isFirstIndependent: !retry,
+        retryOf: retry ? 'old' : null,
+        attemptedAt: now.subtract(Duration(minutes: minutes)).toUtc(),
+      );
+    }
+
+    expect(practicedPairToday(pair, [attempt(0), attempt(1)], now), isTrue);
+    for (final other in [
+      attempt(0),
+      attempt(1, minutes: 6),
+      attempt(1, minutes: -1),
+      attempt(1, skipped: true),
+      attempt(1, retry: true),
+      attempt(1, stale: true),
+    ]) {
+      expect(practicedPairToday(pair, [attempt(0), other], now), isFalse);
+    }
+  });
   test('profile switch N5 to N4 selects only appropriate defaults', () {
     expect(choose('N5').action, DailyAction.scene);
     final next = choose('N4');
