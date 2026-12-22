@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'japanese_ocr_post_processor.dart';
 
 export 'japanese_ocr_post_processor.dart';
@@ -40,12 +41,23 @@ class OcrException implements Exception {
       'OcrException($kind${message == null ? '' : ': $message'})';
 }
 
+class OcrArea {
+  const OcrArea(this.left, this.top, this.right, this.bottom, {this.angle});
+  final double left, top, right, bottom;
+  final double? angle;
+}
+
 class OcrLine {
-  const OcrLine({required this.text, String? rawText, this.confidence})
-    : rawText = rawText ?? text;
+  const OcrLine({
+    required this.text,
+    String? rawText,
+    this.confidence,
+    this.area,
+  }) : rawText = rawText ?? text;
 
   final String text;
   final String rawText;
+  final OcrArea? area;
   final double? confidence;
 
   OcrConfidenceTier get confidenceTier => classifyOcrConfidence(confidence);
@@ -116,6 +128,13 @@ class OcrDraft {
 /// punctuation while preserving intentional paragraph breaks).
 String normalizeOcrText(String raw) => JapaneseOcrPostProcessor.normalize(raw);
 
+typedef SelectRegion = Future<Uint8List?> Function(Uint8List source);
+
+abstract interface class RegionOcrRepository {
+  Future<OcrDraft?> scanRegion(OcrSource source, SelectRegion select);
+  Future<OcrDraft?> scanBytes(Uint8List png);
+}
+
 abstract interface class OcrRepository {
   Future<OcrDraft?> scan(OcrSource source);
   Future<OcrDraft?> scanFilePath(String path);
@@ -126,11 +145,33 @@ class ScanJapaneseText {
   const ScanJapaneseText(this.repository);
 
   final OcrRepository repository;
+  bool get supportsRegion => repository is RegionOcrRepository;
 
-  Future<OcrDraft?> call(OcrSource source) async {
-    final draft = await repository.scan(source);
+  Future<OcrDraft?> call(OcrSource source, {SelectRegion? select}) async {
+    final repo = repository;
+    if (select != null && repo is! RegionOcrRepository) {
+      throw const OcrException(
+        OcrFailureKind.modelUnavailable,
+        'Thiết bị chưa hỗ trợ khoanh vùng.',
+      );
+    }
+    final draft = select != null && repo is RegionOcrRepository
+        ? await (repo as RegionOcrRepository).scanRegion(source, select)
+        : await repo.scan(source);
     if (draft == null) return null;
     return _finalizeDraft(draft);
+  }
+
+  Future<OcrDraft?> fromBytes(Uint8List png) async {
+    final repo = repository;
+    if (repo is! RegionOcrRepository) {
+      throw const OcrException(
+        OcrFailureKind.modelUnavailable,
+        'Thiết bị chưa hỗ trợ đọc ảnh mẫu.',
+      );
+    }
+    final result = await (repo as RegionOcrRepository).scanBytes(png);
+    return result == null ? null : _finalizeDraft(result);
   }
 
   Future<OcrDraft?> fromPath(String path) async {

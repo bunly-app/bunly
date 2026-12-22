@@ -9,7 +9,7 @@ import '../domain/ocr_draft.dart';
 
 typedef RecognizeImageCallback = Future<RecognizedText> Function(String path);
 
-class MlKitOcrRepository implements OcrRepository {
+class MlKitOcrRepository implements OcrRepository, RegionOcrRepository {
   MlKitOcrRepository({
     ImagePicker? picker,
     TextRecognizer? recognizer,
@@ -30,7 +30,13 @@ class MlKitOcrRepository implements OcrRepository {
   bool _picking = false;
 
   @override
-  Future<OcrDraft?> scan(OcrSource source) async {
+  Future<OcrDraft?> scan(OcrSource source) => _pick(source, null);
+
+  @override
+  Future<OcrDraft?> scanRegion(OcrSource source, SelectRegion select) =>
+      _pick(source, select);
+
+  Future<OcrDraft?> _pick(OcrSource source, SelectRegion? select) async {
     if (_disposed || _picking) return null;
     _picking = true;
     try {
@@ -54,6 +60,11 @@ class MlKitOcrRepository implements OcrRepository {
         }
       }
       if (picked == null || _disposed) return null;
+      if (select != null) {
+        final png = await select(await picked.readAsBytes());
+        if (png == null || _disposed) return null;
+        return await scanBytes(png);
+      }
       return await scanFilePath(picked.path);
     } on OcrException {
       rethrow;
@@ -76,6 +87,21 @@ class MlKitOcrRepository implements OcrRepository {
       );
     } finally {
       _picking = false;
+    }
+  }
+
+  @override
+  Future<OcrDraft?> scanBytes(Uint8List png) async {
+    if (_disposed) return null;
+    final folder = await Directory.systemTemp.createTemp('bunly-ocr-');
+    final jpeg = png.length >= 2 && png[0] == 0xff && png[1] == 0xd8;
+    final file = File('${folder.path}/region.${jpeg ? 'jpg' : 'png'}');
+    try {
+      await file.writeAsBytes(png, flush: true);
+      return await scanFilePath(file.path);
+    } finally {
+      if (await file.exists()) await file.delete();
+      await folder.delete();
     }
   }
 
@@ -122,7 +148,15 @@ class MlKitOcrRepository implements OcrRepository {
           final cleanLine = JapaneseOcrPostProcessor.normalizeLine(line.text);
           if (cleanLine.isEmpty) continue;
           final lineConfidence = _resolveLineConfidence(line);
+          final rect = line.boundingBox;
           final ocrLine = OcrLine(
+            area: OcrArea(
+              rect.left,
+              rect.top,
+              rect.right,
+              rect.bottom,
+              angle: line.angle,
+            ),
             text: cleanLine,
             rawText: line.text.trim(),
             confidence: lineConfidence,

@@ -39,7 +39,9 @@ class JapaneseOcrPostProcessor {
 
   static final RegExp _endsWithJpOrCommaPattern = RegExp('[$_jpCharClass、，]\$');
 
-  static final RegExp _sentenceSplitPattern = RegExp(r'[^。！？\n]+[。！？]?|\n+');
+  static final RegExp _sentenceSplitPattern = RegExp(
+    r'[^。！？\n]+[。！？]*[」』）]*|[。！？]+|\n+',
+  );
 
   /// Normalizes a full OCR text block or paragraph.
   static String normalize(String raw, {bool mergeBrokenLines = true}) {
@@ -169,6 +171,26 @@ class JapaneseOcrPostProcessor {
   }
 
   static String _normalizeCharacters(String input) {
+    const kana = 'ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン';
+    input = input.replaceAllMapped(
+      RegExp(r'[ｦ-ﾝ]'),
+      (m) => kana[m[0]!.codeUnitAt(0) - 0xff66],
+    );
+    // Compose only valid voiced pairs. Never guess a kanji from context.
+    input = input.replaceAllMapped(
+      RegExp(r'([ぁ-んァ-ン])[ \t　]*([ﾞﾟ\u3099\u309a゛゜])'),
+      (m) {
+        final semi = 'ﾟ\u309a゜'.contains(m[2]!);
+        final base = semi
+            ? 'はひふへほハヒフヘホ'
+            : 'うかきくけこさしすせそたちつてとはひふへほウカキクケコサシスセソタチツテトハヒフヘホ';
+        final voiced = semi
+            ? 'ぱぴぷぺぽパピプペポ'
+            : 'ゔがぎぐげござじずぜぞだぢづでどばびぶべぼヴガギグゲゴザジズゼゾダヂヅデドバビブベボ';
+        final i = base.indexOf(m[1]!);
+        return i < 0 ? m[0]! : voiced[i];
+      },
+    );
     final sb = StringBuffer();
     for (var i = 0; i < input.length; i++) {
       final code = input.codeUnitAt(i);
