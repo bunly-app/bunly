@@ -1,102 +1,67 @@
 package app.bunly.bunly
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.speech.RecognizerIntent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    companion object {
-        private const val SPEECH_CHANNEL = "app.bunly.bunly/speech"
-        private const val SPEECH_REQUEST_CODE = 4201
+    private val samples by lazy { SamplePlayer(applicationContext) }
+    private val echo by lazy { EchoRecorder(this,samples) }
+    private val speech by lazy { OfflineTurns(this, samples) }
+    private val japanese by lazy { JapaneseVoice(this, samples) }
+    private val ink by lazy { TutorInk() }
+
+    override fun onPause() {
+        echo.clear()
+        samples.close(true)
+        speech.cancel()
+        japanese.release()
+        ink.close()
+        super.onPause()
     }
 
-    private var pendingSpeechResult: MethodChannel.Result? = null
+    override fun onDestroy() {
+        japanese.destroy()
+        ink.close()
+        super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, grants)
+        if (code == 4204) {
+            japanese.permissionResult(grants.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
+        }
+        if (code == OfflineTurns.REQUEST) speech.onPermissionResult()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SPEECH_CHANNEL)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "listenJapanese" -> {
-                        if (pendingSpeechResult != null) {
-                            result.error(
-                                "speech_busy",
-                                "Đang có phiên thu âm giọng nói khác diễn ra.",
-                                null,
-                            )
-                            return@setMethodCallHandler
-                        }
-                        val locale = call.argument<String>("locale") ?: "ja-JP"
-                        val prompt = call.argument<String>("prompt")
-                            ?: "Hãy đọc câu tiếng Nhật (ví dụ: 日本へ行ったことがあります)..."
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(
-                                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                            )
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, locale)
-                            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
-                        }
-                        try {
-                            pendingSpeechResult = result
-                            @Suppress("DEPRECATION")
-                            startActivityForResult(intent, SPEECH_REQUEST_CODE)
-                        } catch (_: ActivityNotFoundException) {
-                            pendingSpeechResult = null
-                            result.error(
-                                "speech_unavailable",
-                                "Thiết bị chưa bật dịch vụ nhận diện giọng nói của Google.",
-                                null,
-                            )
-                        } catch (e: Exception) {
-                            pendingSpeechResult = null
-                            result.error(
-                                "speech_failed",
-                                e.localizedMessage ?: "Không thể khởi động nhận diện giọng nói.",
-                                null,
-                            )
-                        }
-                    }
-                    else -> result.notImplemented()
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "app.bunly.bunly/echo").setMethodCallHandler(echo)
+        MethodChannel(messenger, "app.bunly.bunly/samples").setMethodCallHandler(samples)
+        MethodChannel(messenger, "app.bunly.bunly/ink").setMethodCallHandler(ink)
+        MethodChannel(messenger, "app.bunly.bunly/speech").setMethodCallHandler { call, result ->
+            val ja = call.argument<String>("locale") == "ja-JP"
+            when {
+                call.method == "checkJapanesePermission" -> japanese.checkPermission(result)
+                call.method == "stopJapanese" -> {
+                    japanese.stop()
+                    speech.stop()
+                    result.success(null)
                 }
+                call.method == "releaseJapanese" -> {
+                    japanese.release()
+                    result.success(null)
+                }
+                call.method == "sampleJapanese" -> japanese.sample(result)
+                call.method == "cancel" -> {
+                    japanese.cancel()
+                    speech.onMethodCall(call, result)
+                }
+                ja && japanese.available && call.method == "available" -> result.success(true)
+                ja && japanese.available && call.method == "listenTurn" -> japanese.listen(result)
+                else -> speech.onMethodCall(call, result)
             }
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != SPEECH_REQUEST_CODE) return
-        val callback = pendingSpeechResult ?: return
-        pendingSpeechResult = null
-
-        if (resultCode == Activity.RESULT_OK && data != null) {
-            val matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) ?: arrayListOf()
-            val scores = data.getFloatArrayExtra(RecognizerIntent.EXTRA_CONFIDENCE_SCORES)
-            val primaryConf = if (scores != null && scores.isNotEmpty() && scores[0] >= 0f) {
-                scores[0].toDouble()
-            } else {
-                null
-            }
-            callback.success(
-                mapOf(
-                    "status" to "ok",
-                    "text" to (matches.firstOrNull() ?: ""),
-                    "alternatives" to matches.toList(),
-                    "confidence" to primaryConf,
-                ),
-            )
-        } else {
-            callback.success(
-                mapOf(
-                    "status" to "cancelled",
-                ),
-            )
         }
     }
 }

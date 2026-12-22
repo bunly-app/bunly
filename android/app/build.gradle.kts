@@ -9,6 +9,8 @@ android {
     namespace = "app.bunly.bunly"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+    // Optional offline Japanese pack, staged outside the source tree.
+    sourceSets["main"].assets.srcDir(rootProject.file("../build/tutor/models"))
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -48,5 +50,8 @@ flutter {
 }
 
 dependencies {
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
+    implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
     implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
 }
