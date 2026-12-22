@@ -1,0 +1,54 @@
+{
+  "seed": 31227,
+  "classes": 462,
+  "train": "Noto Sans JP + NDL 1,2",
+  "holdout": "Noto Serif JP + NDL 3",
+  "examples": 5544,
+  "top1": 4947,
+  "top3": 5456,
+  "steps": 2400,
+  "elapsedSec": 23.55,
+  "train_books": 111,
+  "test_books": 52,
+  "train_crops": 9668,
+  "test_crops": {
+    "n": 9225,
+    "classes": 324,
+    "top1": 7389,
+    "top3": 8503
+  },
+  "synthetic_baseline_on_test_crops": {
+    "n": 9225,
+    "classes": 324,
+    "top1": 5305,
+    "top3": 6832
+  },
+  "mlp_ndl_baseline": {
+    "n": 9225,
+    "classes": 324,
+    "top1": 7059,
+    "top3": 8024
+  },
+  "train_per_step": 256,
+  "architecture": "conv16,pool,conv32,pool,conv48,dense",
+  "sha256": "46c92929081e5b0ed4ae6abee53bb6cb5665bf7a319f4cbd65e991d59072cee7",
+  "dart_desktop": {
+    "prep": "prepareGlyph, 4px white margin",
+    "development": {
+      "n": 9225,
+      "books": 52,
+      "classes": 324,
+      "top1": 7317,
+      "top3": 8428,
+      "empty": 0
+    },
+    "fresh_audit": {
+      "n": 2094,
+      "books": 49,
+      "classes": 261,
+      "top1": 884,
+      "top3": 1147,
+      "empty": 0
+    }
+  }
+}
