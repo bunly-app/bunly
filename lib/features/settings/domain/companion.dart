@@ -12,6 +12,7 @@ enum Headwear {
 
 class Companion {
   const Companion({this.name = 'Cốm', this.hat = Headwear.explorer});
+  static const maxNameLength = 16;
   final String name;
   final Headwear hat;
 }
@@ -28,6 +29,9 @@ class CustomizeCompanion {
   Future<void> save(String name, Headwear hat) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw const FormatException('Hãy đặt tên cho ếch.');
+    if (trimmed.length > Companion.maxNameLength) {
+      throw const FormatException('Tên tối đa 16 ký tự.');
+    }
     return store.write(Companion(name: trimmed, hat: hat));
   }
 }

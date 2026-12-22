@@ -82,7 +82,7 @@ Project Cloud phát triển `bunly-dev` (`jbyxiihjqveqooenofsr`) đã áp migrat
 
 ## Phụ lục sau M2 · Giao diện và trải nghiệm học phiên bản 2
 
-Nhánh `feat/ui-ux-ver2` được tạo từ `dev` tại `c020dab`. [Commit b4816d0](https://github.com/bunly-app/bunly/commit/b4816d0f8a7429dc5fa3a2636e18e9960927d910) bổ sung các thay đổi dưới đây. Kết quả nghiệm thu M2 ngày 29/10/2026 được giữ nguyên.
+Nhánh `feat/ui-ux-ver2` được tạo từ `dev` tại `c020dab`. [Commit da1ca48](https://github.com/bunly-app/bunly/commit/da1ca481fd8b4d2b634bb592b0c82395410ee8ed) bổ sung các thay đổi dưới đây. Kết quả nghiệm thu M2 ngày 29/10/2026 được giữ nguyên.
 
 | Khu vực | Thay đổi và cách trải nghiệm |
 | --- | --- |

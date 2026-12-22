@@ -73,6 +73,10 @@ void main() {
       expect(check('〜に（時間）', 'まいあさ６時におきます'), TutorResult.correct);
       expect(check('〜ことができる', 'にほんごをはなすことができます'), TutorResult.correct);
       expect(check('〜ことができる', 'ことができます'), isNot(TutorResult.correct));
+      expect(check('〜たことがある', 'にほんへいったことがあります'), TutorResult.correct);
+      expect(check('〜たことがある', 'にほんへいったことがある'), TutorResult.correct);
+      expect(check('〜は〜です', '母が先生です', TutorStage.station), TutorResult.ending);
+      expect(check('〜に（時間）', '毎朝6時で起きます'), TutorResult.ending);
     },
   );
 

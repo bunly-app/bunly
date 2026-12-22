@@ -38,15 +38,14 @@ class JourneyChapterScreen extends ConsumerWidget {
         Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
     void practice(List<JourneyLesson> lessons) {
       final questions = lessons.expand((l) => l.questions).toList();
-      if (questions.isEmpty) return;
+      final pool = ref.read(cachedQuestionsProvider).valueOrNull;
+      final catalog = ref.read(catalogProvider).valueOrNull;
+      if (questions.isEmpty || pool == null || catalog == null) return;
       open(
         CuratedPracticeSessionScreen(
           questions: questions,
-          pool: ref.read(cachedQuestionsProvider).requireValue,
-          catalogById: {
-            for (final p in ref.read(catalogProvider).requireValue.points)
-              p.id: p,
-          },
+          pool: pool,
+          catalogById: {for (final p in catalog.points) p.id: p},
           source: lessons.length == 1
               ? PracticeSessionSource.byGrammar
               : PracticeSessionSource.custom,

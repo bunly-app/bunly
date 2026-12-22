@@ -100,6 +100,22 @@ PracticeAttemptEntry _correct(
 );
 
 void main() {
+  test('CustomizeCompanion rejects empty and overly long names', () async {
+    final store = _Store();
+    final useCase = CustomizeCompanion(store);
+    expect(
+      () => useCase.save('   ', Headwear.leaf),
+      throwsA(isA<FormatException>()),
+    );
+    expect(
+      () => useCase.save('a' * (Companion.maxNameLength + 1), Headwear.leaf),
+      throwsA(isA<FormatException>()),
+    );
+    expect((await useCase.load()).name, 'Cốm');
+    await useCase.save('a' * Companion.maxNameLength, Headwear.leaf);
+    expect((await useCase.load()).name, 'a' * Companion.maxNameLength);
+  });
+
   testWidgets(
     'a milestone jumps and paints a short burst without blocking taps',
     (t) async {

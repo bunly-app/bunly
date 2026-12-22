@@ -194,7 +194,7 @@ class _EditorState extends ConsumerState<_Editor> {
           const SizedBox(height: 20),
           TextField(
             controller: name,
-            maxLength: 16,
+            maxLength: Companion.maxNameLength,
             enabled: !saving,
             key: const ValueKey('companion-name'),
             textInputAction: TextInputAction.done,
@@ -203,6 +203,7 @@ class _EditorState extends ConsumerState<_Editor> {
               errorText: error,
               prefixIcon: const Icon(Icons.edit_rounded),
             ),
+            onSubmitted: (_) => save(),
             onChanged: (_) {
               if (error != null) setState(() => error = null);
             },

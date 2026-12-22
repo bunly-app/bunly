@@ -369,92 +369,101 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                     data: (items) => Column(
                       children: [
                         for (final note in items)
-                          Container(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            decoration: BoxDecoration(
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Material(
                               color: colors.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: tones.subtleBorder.withValues(
-                                  alpha: 0.35,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(
+                                  color: tones.subtleBorder.withValues(
+                                    alpha: 0.35,
+                                  ),
                                 ),
                               ),
-                            ),
-                            child: ListTile(
-                              title: Text(note.content),
-                              trailing: Wrap(
-                                spacing: 2,
-                                children: [
-                                  IconButton(
-                                    tooltip: 'Sửa ghi chú',
-                                    icon: const Icon(Icons.edit_outlined),
-                                    onPressed:
-                                        save.isLoading || mutation.isLoading
-                                        ? null
-                                        : () => setState(() {
-                                            editingId = note.id;
-                                            content.text = note.content;
-                                          }),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Xóa ghi chú',
-                                    icon: const Icon(Icons.delete_outline),
-                                    onPressed:
-                                        save.isLoading || mutation.isLoading
-                                        ? null
-                                        : () async {
-                                            final confirmed = await showDialog<bool>(
-                                              context: context,
-                                              builder: (context) => AlertDialog(
-                                                title: const Text(
-                                                  'Xóa ghi chú?',
-                                                ),
-                                                content: const Text(
-                                                  'Ghi chú sẽ bị xóa khỏi danh sách của bạn.',
-                                                ),
-                                                actions: [
-                                                  TextButton(
-                                                    onPressed: () =>
-                                                        Navigator.pop(
-                                                          context,
-                                                          false,
+                              clipBehavior: Clip.antiAlias,
+                              child: ListTile(
+                                title: Text(note.content),
+                                trailing: Wrap(
+                                  spacing: 2,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Sửa ghi chú',
+                                      icon: const Icon(Icons.edit_outlined),
+                                      onPressed:
+                                          save.isLoading || mutation.isLoading
+                                          ? null
+                                          : () => setState(() {
+                                              editingId = note.id;
+                                              content.text = note.content;
+                                            }),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Xóa ghi chú',
+                                      icon: const Icon(Icons.delete_outline),
+                                      onPressed:
+                                          save.isLoading || mutation.isLoading
+                                          ? null
+                                          : () async {
+                                              final confirmed =
+                                                  await showDialog<bool>(
+                                                    context: context,
+                                                    builder: (context) =>
+                                                        AlertDialog(
+                                                          title: const Text(
+                                                            'Xóa ghi chú?',
+                                                          ),
+                                                          content: const Text(
+                                                            'Ghi chú sẽ bị xóa khỏi danh sách của bạn.',
+                                                          ),
+                                                          actions: [
+                                                            TextButton(
+                                                              onPressed: () =>
+                                                                  Navigator.pop(
+                                                                    context,
+                                                                    false,
+                                                                  ),
+                                                              child: const Text(
+                                                                'Hủy',
+                                                              ),
+                                                            ),
+                                                            FilledButton(
+                                                              onPressed: () =>
+                                                                  Navigator.pop(
+                                                                    context,
+                                                                    true,
+                                                                  ),
+                                                              child: const Text(
+                                                                'Xóa',
+                                                              ),
+                                                            ),
+                                                          ],
                                                         ),
-                                                    child: const Text('Hủy'),
-                                                  ),
-                                                  FilledButton(
-                                                    onPressed: () =>
-                                                        Navigator.pop(
-                                                          context,
-                                                          true,
-                                                        ),
-                                                    child: const Text('Xóa'),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                            if (confirmed == true &&
-                                                context.mounted) {
-                                              final deleted = await ref
-                                                  .read(
-                                                    learningControllerProvider
-                                                        .notifier,
-                                                  )
-                                                  .perform(
-                                                    (u) =>
-                                                        u.deleteNote(note.id),
                                                   );
-                                              if (mounted &&
-                                                  deleted &&
-                                                  editingId == note.id) {
-                                                setState(() {
-                                                  editingId = null;
-                                                  content.clear();
-                                                });
+                                              if (confirmed == true &&
+                                                  context.mounted) {
+                                                final deleted = await ref
+                                                    .read(
+                                                      learningControllerProvider
+                                                          .notifier,
+                                                    )
+                                                    .perform(
+                                                      (u) =>
+                                                          u.deleteNote(note.id),
+                                                    );
+                                                if (mounted &&
+                                                    deleted &&
+                                                    editingId == note.id) {
+                                                  setState(() {
+                                                    editingId = null;
+                                                    content.clear();
+                                                  });
+                                                }
                                               }
-                                            }
-                                          },
-                                  ),
-                                ],
+                                            },
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
