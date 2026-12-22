@@ -65,7 +65,7 @@ void main() {
         await tester.tap(find.text('Đăng nhập').last);
         await tester.pumpAndSettle();
         await waitFor(find.byKey(const ValueKey('daily-start')));
-        await tester.tap(find.text('Tra cứu'));
+        await tester.tap(find.text('Học'));
         await tester.pumpAndSettle();
         await waitFor(find.byKey(const ValueKey('grammar-search')));
       }

@@ -25,12 +25,18 @@ void main() {
     'voice text preview confirms and edits without ASR or AI claims',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: bunlyTheme(Brightness.light),
-          home: const WritingPracticeScreen(voice: true),
+        ProviderScope(
+          child: MaterialApp(
+            theme: bunlyTheme(Brightness.light),
+            home: const WritingPracticeScreen(voice: true),
+          ),
         ),
       );
       await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('practice-voice-mic-button')),
+        findsNothing,
+      );
       Future<void> tapText(String label) async {
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
@@ -81,6 +87,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            localSpeechAvailableProvider.overrideWithValue(true),
             speechRepositoryProvider.overrideWithValue(_TestSpeechRepo()),
           ],
           child: MaterialApp(
@@ -133,14 +140,25 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: bunlyTheme(Brightness.light),
-        home: const WritingPracticeScreen(),
+      ProviderScope(
+        child: MaterialApp(
+          theme: bunlyTheme(Brightness.light),
+          home: const WritingPracticeScreen(),
+        ),
       ),
     );
     const answer = '日本に行ったことがあります。';
-    await tester.enterText(find.byType(TextField), answer);
+    await tester.enterText(
+      find.byType(TextField),
+      answer.substring(0, answer.length - 1),
+    );
     await tester.pumpAndSettle();
+    await tester.tap(find.text('。'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      answer,
+    );
     await tester.tap(find.text('Đối chiếu câu tham khảo'));
     await tester.pumpAndSettle();
     expect(find.text('Câu tham khảo'), findsOneWidget);

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import '../features/practice/domain/tutor.dart';
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 
 import 'package:flutter/material.dart' show ThemeMode;
@@ -12,9 +12,18 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/database/app_database.dart';
 import '../features/practice/domain/scene_session.dart';
 import '../features/practice/domain/intent_coach.dart';
-import '../features/practice/data/local_scene.dart';
+import '../features/practice/domain/ink_trip.dart';
+import '../features/practice/domain/dialogue.dart';
+import '../features/practice/domain/echo.dart';
+import '../features/practice/data/android_voice_buffer.dart';
+import '../features/ocr/data/offline_microphone.dart';
+import '../features/ocr/data/asset_glyph_repository.dart';
+import '../features/ocr/domain/glyph_model.dart';
+import '../features/grammar/domain/sample_audio.dart';
+import '../features/grammar/data/android_sample_player.dart';
+
 import '../features/analysis/data/catalog_sentence_preview.dart';
-import '../features/analysis/data/supabase_grammar_analysis_repository.dart';
+
 import '../features/analysis/domain/grammar_analysis.dart';
 import '../features/analysis/domain/sentence_preview.dart';
 import '../features/auth/data/auth_repositories.dart';
@@ -85,7 +94,17 @@ final scanJapaneseTextProvider = Provider<ScanJapaneseText>(
   (ref) => ScanJapaneseText(ref.watch(ocrRepositoryProvider)),
 );
 
-// No verified offline Japanese recognizer in this build.
+final practiceEchoProvider = Provider<PracticeEcho>(
+  (ref) => const PracticeEcho(AndroidVoiceBuffer()),
+);
+final readPrintedGlyphProvider = Provider<ReadPrintedGlyph>(
+  (_) => const ReadPrintedGlyph(AssetGlyphRepository()),
+);
+
+final speakTurnProvider = Provider<SpeakTurn>(
+  (ref) => const SpeakTurn(AndroidMicrophone()),
+);
+// Other input fields may sync their text. Keep speech confined to local dialogues.
 final localSpeechAvailableProvider = Provider<bool>((ref) => false);
 final speechRepositoryProvider = Provider<SpeechRepository>(
   (ref) => MethodChannelSpeechRepository(),
@@ -95,14 +114,10 @@ final listenJapaneseSpeechProvider = Provider<ListenJapaneseSpeech>(
   (ref) => ListenJapaneseSpeech(ref.watch(speechRepositoryProvider)),
 );
 
-final grammarAnalysisRepositoryProvider = Provider<GrammarAnalysisRepository?>((
-  ref,
-) {
-  final config = ref.watch(configProvider);
-  final user = ref.watch(userProvider).valueOrNull;
-  if (!config.connected || user == null) return null;
-  return SupabaseGrammarAnalysisRepository(Supabase.instance.client);
-});
+// OCR text and learner answers must never leave the device for analysis.
+final grammarAnalysisRepositoryProvider = Provider<GrammarAnalysisRepository?>(
+  (ref) => null,
+);
 
 final analyzeGrammarSentenceProvider = Provider<AnalyzeGrammarSentence?>((ref) {
   final repo = ref.watch(grammarAnalysisRepositoryProvider);
@@ -119,15 +134,32 @@ final analysisQuotaProvider = FutureProvider.autoDispose<AnalysisQuotaStatus?>((
   return GetAnalysisQuota(repo)();
 });
 
+final readTripInkProvider = Provider<ReadTripInk>((_) => const ReadTripInk());
+final samplePackProvider = Provider<bool>(
+  (_) => const bool.fromEnvironment('BUNLY_SAMPLE_PACK'),
+);
+final listenToSampleProvider = Provider<ListenToSample>(
+  (_) => ListenToSample(AndroidSamplePlayer()),
+);
+
 final intentCoachProvider = Provider<IntentCoach>(
   (ref) => IntentCoach(LocalIntentModel().predict),
 );
 
-final sceneBridgeProvider = Provider<SceneBridge?>(
-  (ref) => kDebugMode && !ref.watch(configProvider).connected
-      ? UsbSceneBridge()
-      : null,
+// No implicit network bridge, even in a debug or USB demonstration build.
+final sceneBridgeProvider = Provider<SceneBridge?>((ref) => null);
+
+final tutorLessonProvider = Provider<TutorLesson?>((ref) => null);
+final tutorProgressProvider = FutureProvider<Map<String, TutorCheckpoint>>((
+  ref,
+) async {
+  final lesson = ref.watch(tutorLessonProvider);
+  return lesson == null ? {} : lesson.progress();
+});
+final tutorVoiceProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(speakTurnProvider).enabled(false),
 );
+
 final sceneStoreProvider = Provider<SceneStore?>((ref) => null);
 final checkpointProvider = FutureProvider.autoDispose<LessonCheckpoint?>(
   (ref) async => ref.watch(sceneStoreProvider)?.read(),
@@ -263,7 +295,7 @@ final learningRepositoryProvider = Provider.autoDispose<LearningRepository>((
     ref.watch(databaseProvider),
     namespace: config.namespace,
     ownerId: user.id,
-    queueRemote: config.connected,
+    queueRemote: config.syncLearning,
   );
 });
 final notesProvider = StreamProvider.autoDispose.family<List<Note>, String>(
@@ -278,6 +310,7 @@ final noteConflictsProvider = StreamProvider.autoDispose<List<NoteConflict>>((
 ) {
   final user = ref.watch(userProvider).valueOrNull;
   if (user == null) return Stream.value(const []);
+  if (!ref.watch(configProvider).syncLearning) return Stream.value(const []);
   final repo = ref.watch(learningRepositoryProvider);
   if (repo is LocalLearningRepository) {
     return repo.watchNoteConflicts();
@@ -337,7 +370,7 @@ final practiceStorageRepositoryProvider =
         ref.watch(databaseProvider),
         namespace: config.namespace,
         ownerId: user.id,
-        queueRemote: config.connected,
+        queueRemote: config.syncLearning,
       );
     });
 
@@ -349,7 +382,7 @@ final cachedQuestionsProvider =
       final storage = ref.watch(practiceStorageRepositoryProvider);
       final existing = await storage.loadCachedQuestions();
       if (existing.isNotEmpty ||
-          config.connected ||
+          config.syncLearning ||
           storage is! LocalPracticeStorageRepository) {
         return existing;
       }
@@ -392,7 +425,7 @@ final dueReviewStatesProvider =
 final practiceSyncProvider = Provider.autoDispose<PracticeSync?>((ref) {
   final config = ref.watch(configProvider);
   final user = ref.watch(userProvider).valueOrNull;
-  if (!config.connected || user == null) return null;
+  if (!config.syncLearning || user == null) return null;
   final storage = ref.watch(practiceStorageRepositoryProvider);
   if (storage is! LocalPracticeStorageRepository) return null;
   final remote = SupabasePracticeRemote(
@@ -416,7 +449,7 @@ final practiceSyncProvider = Provider.autoDispose<PracticeSync?>((ref) {
 final learningSyncProvider = Provider.autoDispose<LearningSync?>((ref) {
   final config = ref.watch(configProvider);
   final user = ref.watch(userProvider).valueOrNull;
-  if (!config.connected || user == null) return null;
+  if (!config.syncLearning || user == null) return null;
   final remote = SupabaseLearningRemote(
     Supabase.instance.client,
     url: config.supabaseUrl,
@@ -436,7 +469,7 @@ final learningSyncProvider = Provider.autoDispose<LearningSync?>((ref) {
 final pendingSyncProvider = StreamProvider.autoDispose<int>((ref) {
   final config = ref.watch(configProvider);
   final user = ref.watch(userProvider).valueOrNull;
-  if (!config.connected || user == null) return Stream.value(0);
+  if (!config.syncLearning || user == null) return Stream.value(0);
   final db = ref.watch(databaseProvider);
   return (db.select(db.syncOutbox)..where(
         (r) =>

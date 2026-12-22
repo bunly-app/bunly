@@ -5,6 +5,8 @@ import 'package:uuid/uuid.dart';
 import '../../../app/providers.dart';
 import '../domain/scene_session.dart';
 import 'intent_sheet.dart';
+import 'dialogue_screen.dart';
+import '../../grammar/presentation/listen_button.dart';
 
 class SceneScreen extends ConsumerStatefulWidget {
   const SceneScreen({super.key, this.resume, this.review});
@@ -69,6 +71,46 @@ class _SceneState extends ConsumerState<SceneScreen> {
     label: const Text('Ai sẽ chụp ảnh?'),
   );
 
+  // Persist only learning flags, never the draft or selected words.
+  Future<bool> rememberFlash({bool help = false, bool retry = false}) async {
+    final current = checkpoint!;
+    if ((!help || current.flashHelp) && (!retry || current.flashRetry)) {
+      return true;
+    }
+    final next = current.rememberFlash(help: help, retry: retry);
+    setState(() => busy = true);
+    try {
+      await save(next);
+      checkpoint = next;
+      return mounted;
+    } catch (_) {
+      if (mounted) setState(() => error = 'Chưa lưu được. Hãy thử lại.');
+      return false;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> useHelp({bool tiles = false}) async {
+    if (busy) return;
+    if (turn == SceneTurn.flash && !await rememberFlash(help: true)) return;
+    if (!mounted) return;
+    if (tiles) {
+      inputFocus.unfocus();
+      top();
+    }
+    setState(() {
+      hint = true;
+      error = null;
+      if (tiles) {
+        composingWithTiles = true;
+        issue = null;
+      } else {
+        showSample = true;
+      }
+    });
+  }
+
   Future<void> submit(String answer, {int? sample}) async {
     if (busy ||
         done ||
@@ -88,6 +130,12 @@ class _SceneState extends ConsumerState<SceneScreen> {
     top();
     FocusScope.of(context).unfocus();
     final verdict = turn.judge(answer);
+    if (verdict != SceneIssue.none &&
+        turn == SceneTurn.flash &&
+        !await rememberFlash(retry: true)) {
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       selectedSample = sample;
       issue = verdict;
@@ -216,7 +264,8 @@ class _SceneState extends ConsumerState<SceneScreen> {
         typing = false;
         top();
         issue = null;
-        hint = false;
+        hint = checkpoint!.flashHelp;
+        retried = checkpoint!.flashRetry;
         showSample = false;
         error = null;
         field.clear();
@@ -266,6 +315,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
                     ).textTheme.labelLarge?.copyWith(color: colors.primary),
                   ),
                 ),
+                ListenButton(sentence),
               ],
             ),
             const SizedBox(height: 8),
@@ -323,7 +373,22 @@ class _SceneState extends ConsumerState<SceneScreen> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(title: Text('Bảo tàng · ${photo ? 1 : 2}/2')),
+        appBar: AppBar(
+          title: Text('Bảo tàng · ${photo ? 1 : 2}/2'),
+          actions: [
+            if (!busy && code == null)
+              IconButton(
+                tooltip: 'Đối đáp Nhật · Việt',
+                icon: const Icon(Icons.forum_outlined),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const DialogueScreen(),
+                  ),
+                ),
+              ),
+          ],
+        ),
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -642,16 +707,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
                       ),
                       if (!photo)
                         TextButton.icon(
-                          onPressed: busy
-                              ? null
-                              : () {
-                                  inputFocus.unfocus();
-                                  top();
-                                  updateParts(() {
-                                    composingWithTiles = true;
-                                    hint = true;
-                                  });
-                                },
+                          onPressed: busy ? null : () => useHelp(tiles: true),
                           icon: const Icon(Icons.view_module_outlined),
                           label: const Text('Ghép câu có gợi ý'),
                         ),
@@ -662,12 +718,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
                         )
                       else
                         TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => setState(() {
-                                  hint = true;
-                                  showSample = true;
-                                }),
+                          onPressed: busy ? null : () => useHelp(),
                           child: const Text('Xem câu mẫu'),
                         ),
                       if (photo)

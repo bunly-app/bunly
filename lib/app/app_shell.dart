@@ -6,7 +6,7 @@ import '../features/learning/presentation/notebook_screen.dart';
 import '../features/learning/presentation/profile_screen.dart';
 import '../features/learning/presentation/progress_screen.dart';
 import '../features/learning/presentation/sync_banner.dart';
-import '../features/learning/presentation/today_screen.dart';
+
 import 'bunly_brand.dart';
 import 'providers.dart';
 
@@ -19,8 +19,18 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   int selected = 0;
+  final searchFocus = FocusNode();
+  void browse() {
+    select(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || selected != 0) return;
+      if (_tabControllers.first.hasClients) _tabControllers.first.jumpTo(0);
+      searchFocus.requestFocus();
+    });
+  }
+
   final List<ScrollController> _tabControllers = List.generate(
-    4,
+    3,
     (_) => ScrollController(),
   );
 
@@ -29,6 +39,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     for (final controller in _tabControllers) {
       controller.dispose();
     }
+    searchFocus.dispose();
     super.dispose();
   }
 
@@ -54,7 +65,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final connected = ref.watch(configProvider).connected;
+    final syncLearning = ref.watch(configProvider).syncLearning;
     final colors = Theme.of(context).colorScheme;
 
     return PopScope(
@@ -96,21 +107,20 @@ class _AppShellState extends ConsumerState<AppShell> {
               constraints: const BoxConstraints(maxWidth: 640),
               child: Column(
                 children: [
-                  if (connected) const SyncBanner(),
+                  if (syncLearning) const SyncBanner(),
                   Expanded(
                     child: IndexedStack(
                       index: selected,
                       children: [
-                        TodayScreen(
+                        GrammarScreen(
                           scrollController: _tabControllers[0],
-                          onBrowse: () => select(1),
+                          searchFocus: searchFocus,
                         ),
-                        GrammarScreen(scrollController: _tabControllers[1]),
                         NotebookScreen(
-                          scrollController: _tabControllers[2],
-                          onBrowse: () => select(1),
+                          scrollController: _tabControllers[1],
+                          onBrowse: browse,
                         ),
-                        ProgressScreen(scrollController: _tabControllers[3]),
+                        ProgressScreen(scrollController: _tabControllers[2]),
                       ],
                     ),
                   ),
@@ -125,11 +135,11 @@ class _AppShellState extends ConsumerState<AppShell> {
           onDestinationSelected: select,
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.today_outlined),
-              selectedIcon: Icon(Icons.today),
-              label: 'Hôm nay',
+              icon: Icon(Icons.school_outlined),
+              selectedIcon: Icon(Icons.school),
+              label: 'Học',
             ),
-            NavigationDestination(icon: Icon(Icons.search), label: 'Tra cứu'),
+
             NavigationDestination(
               icon: Icon(Icons.auto_stories_outlined),
               selectedIcon: Icon(Icons.auto_stories),

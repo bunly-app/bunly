@@ -5,18 +5,18 @@ import '../../../app/providers.dart';
 import '../../analysis/domain/on_device_grammar_detector.dart';
 import '../../grammar/domain/grammar_point.dart';
 import '../../learning/presentation/learning_widgets.dart';
-import '../../ocr/data/method_channel_speech_repository.dart';
 import '../../ocr/domain/ocr_draft.dart';
 import '../../ocr/domain/speech_draft.dart';
 
-class WritingPracticeScreen extends StatefulWidget {
+class WritingPracticeScreen extends ConsumerStatefulWidget {
   const WritingPracticeScreen({super.key, this.voice = false});
   final bool voice;
   @override
-  State<WritingPracticeScreen> createState() => _WritingPracticeScreenState();
+  ConsumerState<WritingPracticeScreen> createState() =>
+      _WritingPracticeScreenState();
 }
 
-class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
+class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
   final input = TextEditingController();
   bool hint = false;
   bool confirmed = false;
@@ -47,23 +47,19 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
   }
 
   Future<void> _listenJapaneseSpeech() async {
-    if (confirmed || listening) return;
+    if (confirmed ||
+        listening ||
+        !widget.voice ||
+        !ref.read(localSpeechAvailableProvider)) {
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       listening = true;
       speechWarning = null;
     });
-    ListenJapaneseSpeech useCase;
     try {
-      useCase = ProviderScope.containerOf(
-        context,
-        listen: false,
-      ).read(listenJapaneseSpeechProvider);
-    } catch (_) {
-      useCase = ListenJapaneseSpeech(MethodChannelSpeechRepository());
-    }
-    try {
-      final draft = await useCase(
+      final draft = await ref.read(listenJapaneseSpeechProvider)(
         prompt: 'Hãy kể rằng bạn đã từng leo núi Phú Sĩ.',
       );
       if (!mounted || draft == null) return;
@@ -124,7 +120,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
                 ),
                 const SizedBox(height: 20),
                 if (!confirmed) ...[
-                  if (voice) ...[
+                  if (voice && ref.watch(localSpeechAvailableProvider)) ...[
                     FilledButton.tonalIcon(
                       key: const ValueKey('practice-voice-mic-button'),
                       onPressed: listening ? null : _listenJapaneseSpeech,

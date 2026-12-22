@@ -111,6 +111,9 @@ void main() {
         isTrue,
       );
       await press(find.text('Xong'));
+      expect(find.text('Đã ôn 2 câu xin phép'), findsOneWidget);
+      expect(find.textContaining('Ôn lại 〜てもいい vào'), findsOneWidget);
+      expect(find.text('Luyện lại hội thoại'), findsOneWidget);
       await press(find.text('Tiến độ'));
       expect(find.text('100%'), findsOneWidget);
       await t.pumpWidget(const SizedBox());

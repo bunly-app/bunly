@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../domain/intent_coach.dart';
+import '../../grammar/presentation/listen_button.dart';
 
 Future<void> showIntentSheet(BuildContext context, int choice) =>
     showModalBottomSheet<void>(
@@ -137,6 +138,7 @@ class _IntentSheetState extends ConsumerState<_IntentSheet> {
                       ),
                       const SizedBox(height: 6),
                       Text('“$translation”', textAlign: TextAlign.center),
+                      ListenButton(pair.sentence(choice), expanded: true),
                     ],
                   ),
                 ),

@@ -9,6 +9,10 @@ import '../../learning/presentation/learning_controls.dart';
 import '../../learning/presentation/learning_widgets.dart';
 import '../../practice/presentation/practice_screen.dart';
 import '../domain/grammar_point.dart';
+import '../../practice/domain/tutor_units.dart';
+import '../../practice/presentation/tutor_screen.dart';
+import '../domain/study_examples.dart';
+import '../../practice/presentation/ink_trip_screen.dart';
 
 class GrammarDetailScreen extends ConsumerStatefulWidget {
   const GrammarDetailScreen({
@@ -41,6 +45,10 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final point = widget.point;
+    final hasTutor =
+        findTutor(point.id, point.pattern) != null &&
+        ref.watch(tutorLessonProvider) != null;
+    final examples = studyExamples(point);
     final save = ref.watch(noteControllerProvider);
     final mutation = ref.watch(learningControllerProvider);
     final summary = ref.watch(learningSummaryProvider);
@@ -61,55 +69,59 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
             children: [
-              LearningSection(
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
+              if (hasTutor)
+                TutorIntro(unit: tutorById[point.id]!)
+              else
+                LearningSection(
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.primary,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            'Ngữ pháp ${point.level}',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: colors.onPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
                         ),
-                        decoration: BoxDecoration(
-                          color: colors.primary,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Ngữ pháp ${point.level}',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: colors.onPrimary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                      ),
-                      if (summary.hasValue &&
-                          !summary.hasError &&
-                          !summary.isLoading)
-                        LearningStatusBadge(
-                          status: summary.requireValue.statusOf(point.id),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    point.pattern,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 26,
-                      height: 1.35,
+                        if (summary.hasValue &&
+                            !summary.hasError &&
+                            !summary.isLoading)
+                          LearningStatusBadge(
+                            status: summary.requireValue.statusOf(point.id),
+                          ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    point.meaning,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ],
-              ),
+                    const SizedBox(height: 14),
+                    Text(
+                      point.pattern,
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 26,
+                            height: 1.35,
+                          ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      point.meaning,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ],
+                ),
               const SizedBox(height: 16),
               if (widget.sourceSentence != null) ...[
                 LearningNotice(
@@ -121,65 +133,95 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                 ),
                 const SizedBox(height: 16),
               ],
-              LearningSection(
-                children: [
-                  Text(
-                    'Cách dùng',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+              if (hasTutor)
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('Cách dùng và ví dụ'),
+                  children: [
+                    ListTile(
+                      title: Text(point.formula),
+                      subtitle: Text(point.usage),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    point.formula,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: colors.primary,
+                    for (final example in examples)
+                      GrammarExamplePanel(example: example),
+                  ],
+                )
+              else ...[
+                LearningSection(
+                  children: [
+                    Text(
+                      'Cách dùng',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    point.usage,
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              LearningSection(
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.record_voice_over_outlined,
-                        size: 20,
+                    const SizedBox(height: 10),
+                    Text(
+                      point.formula,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
                         color: colors.primary,
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Ví dụ minh họa (${point.examples.length})',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (point.examples.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 12),
-                      child: Text('Mẫu này chưa có ví dụ trong kho đã tải.'),
                     ),
-                  for (final example in point.examples) ...[
-                    const SizedBox(height: 12),
-                    GrammarExamplePanel(example: example),
+                    const SizedBox(height: 6),
+                    Text(
+                      point.usage,
+                      style: TextStyle(color: colors.onSurfaceVariant),
+                    ),
                   ],
-                ],
-              ),
-              const SizedBox(height: 16),
+                ),
+                const SizedBox(height: 16),
+                LearningSection(
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.record_voice_over_outlined,
+                          size: 20,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Ví dụ minh họa (${examples.length})',
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (examples.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: Text('Mẫu này chưa có ví dụ trong kho đã tải.'),
+                      ),
+                    for (final example in examples) ...[
+                      const SizedBox(height: 12),
+                      GrammarExamplePanel(example: example),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+              if (const {
+                '〜に・へ（方向）',
+                '〜で（手段・道具）',
+                '〜の〜',
+              }.contains(point.pattern))
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const InkTripScreen(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.gesture_rounded),
+                  label: const Text('Vẽ trợ từ · Chuyến đi Phú Sĩ'),
+                ),
               LearningControls(grammarId: point.id),
               if (hasCuratedPractice || point.pattern == '〜たことがある') ...[
                 const SizedBox(height: 14),
-                FilledButton.icon(
+                OutlinedButton.icon(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) =>

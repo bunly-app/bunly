@@ -119,6 +119,25 @@ void main() {
     expect(store.writes, 1);
   });
 
+  testWidgets('reopening a flash turn cannot erase help or a retry', (t) async {
+    await open(t);
+    await tap(t, SceneTurn.photo.sample);
+    await tap(t, 'Tiếp tục trên điện thoại');
+    await t.enterText(find.byType(TextField), 'フラッシュを使ってください。');
+    await tap(t, 'Gửi câu');
+    final retried = LessonCheckpoint.parse(store.point!.toJson());
+    expect(retried.summary(hint: false, retried: false), contains('đã sửa'));
+    await tap(t, 'Xem câu mẫu');
+    final restored = LessonCheckpoint.parse(store.point!.toJson());
+    await t.pumpWidget(const SizedBox());
+    await open(t, resume: restored);
+    await tap(t, 'Tiếp tục trên điện thoại');
+    await t.enterText(find.byType(TextField), SceneTurn.flash.sample);
+    await tap(t, 'Gửi câu');
+    expect(find.textContaining('đã dùng gợi ý'), findsOneWidget);
+    expect(store.point, isNull);
+  });
+
   testWidgets(
     'large type, answer key fallback and no coaching for typed copies',
     (t) async {
@@ -200,7 +219,7 @@ void main() {
       await tap(t, 'Gửi câu');
       expect(find.textContaining('Bạn đã dùng gợi ý'), findsOneWidget);
       expect(store.point, isNull);
-      expect(store.writes, 2);
+      expect(store.writes, 3);
     },
   );
   testWidgets('Android offers an assisted route without a keyboard or USB', (
@@ -248,7 +267,7 @@ void main() {
     await tap(t, 'Gửi câu');
     expect(find.textContaining('Bạn đã dùng gợi ý'), findsOneWidget);
     expect(store.point, isNull);
-    expect(store.writes, 2);
+    expect(store.writes, 4);
   });
 
   testWidgets(
@@ -300,7 +319,8 @@ void main() {
         t.widget<TextField>(find.byType(TextField)).controller!.text,
         'フラッシュを使ってください。',
       );
-      expect(store.writes, 0);
+      expect(store.writes, 1);
+      expect(store.point!.flashRetry, isTrue);
       expect(t.takeException(), isNull);
     },
   );

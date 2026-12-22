@@ -37,6 +37,9 @@ class AppConfig {
   }
 
   final bool connected;
+  // Auth and public catalog access never imply consent to upload study data.
+  // Keep existing outbox rows untouched and dormant, even after signing in.
+  bool get syncLearning => false;
   final String supabaseUrl;
   final String supabaseAnonKey;
   String get namespace => connected ? 'supabase:$supabaseUrl' : 'demo';

@@ -1,3 +1,5 @@
+import '../../practice/domain/tutor_units.dart';
+import '../../practice/domain/tutor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -104,6 +106,35 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                 label: Text('${user.dailyMinutes} phút/ngày'),
               ),
             ),
+            if (ref.watch(tutorProgressProvider).valueOrNull
+                case final progress?)
+              if (progress.isNotEmpty)
+                ExpansionTile(
+                  title: Text(
+                    'Đã vận dụng ${tutorUnits.where((unit) => progress[unit.id]?.stage == TutorStage.complete).length}/${tutorUnits.length} mẫu',
+                  ),
+                  subtitle: const Text('Tự đặt câu trong tình huống mới'),
+                  children: [
+                    for (final unit in tutorUnits)
+                      if (pointById[unit.id]?.pattern == unit.pattern &&
+                          progress[unit.id] != null)
+                        ListTile(
+                          title: Text(unit.pattern),
+                          trailing: Icon(
+                            progress[unit.id]!.stage == TutorStage.complete
+                                ? Icons.task_alt
+                                : Icons.edit_outlined,
+                          ),
+                          subtitle: Text(
+                            progress[unit.id]!.stage == TutorStage.complete
+                                ? 'Đã vận dụng'
+                                : unit.prompt(progress[unit.id]!.stage).place,
+                          ),
+                          onTap: () =>
+                              openGrammar(context, pointById[unit.id]!),
+                        ),
+                  ],
+                ),
             LearningSection(
               children: [
                 Text(

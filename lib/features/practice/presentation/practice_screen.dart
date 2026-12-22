@@ -12,6 +12,7 @@ import '../domain/demo_practice.dart';
 import '../domain/practice_engine.dart';
 import '../domain/practice_storage.dart';
 import 'practice_history_screen.dart';
+import 'dialogue_screen.dart';
 import 'writing_practice_screen.dart';
 
 class PracticeSetupScreen extends ConsumerStatefulWidget {
@@ -126,7 +127,7 @@ class _PracticeSetupScreenState extends ConsumerState<PracticeSetupScreen> {
       return _buildCuratedSetup(
         context: context,
         colors: colors,
-        configConnected: config.connected,
+        configConnected: config.syncLearning,
         bank: bank,
         catalogById: catalogById,
         dueStates: dueStates,
@@ -138,7 +139,7 @@ class _PracticeSetupScreenState extends ConsumerState<PracticeSetupScreen> {
       context: context,
       colors: colors,
       tones: tones,
-      configConnected: config.connected,
+      configConnected: config.syncLearning,
       isBankLoading: bankAsync.isLoading,
       dueCount: dueStates.length,
       targetPoint: _selectedGrammarId != null
@@ -416,6 +417,7 @@ class _PracticeSetupScreenState extends ConsumerState<PracticeSetupScreen> {
                 ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
               ),
               const Divider(height: 32),
+              const DialogueEntry(),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.translate_rounded, color: colors.primary),
@@ -612,6 +614,7 @@ class _PracticeSetupScreenState extends ConsumerState<PracticeSetupScreen> {
               const SizedBox(height: 10),
               LearningSection(
                 children: [
+                  const DialogueEntry(),
                   _PracticeModeTile(
                     icon: Icons.translate,
                     title: 'Dịch Việt → Nhật',
@@ -1092,7 +1095,7 @@ class _CuratedPracticeSessionScreenState
         context: context,
         colors: colors,
         tones: tones,
-        configConnected: config.connected,
+        configConnected: config.syncLearning,
         reviewByGrammar: reviewByGrammar,
       );
     }

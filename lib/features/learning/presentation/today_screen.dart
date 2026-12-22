@@ -2,20 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
-import '../../analysis/presentation/sentence_review_screen.dart';
+import '../../practice/domain/tutor.dart';
+import '../../practice/domain/tutor_units.dart';
+import '../../practice/presentation/tutor_screen.dart';
+import '../../practice/presentation/dialogue_screen.dart';
 import '../../practice/domain/daily_lesson.dart';
 import '../../practice/domain/practice_engine.dart';
 import '../../practice/presentation/scene_screen.dart';
+import '../../practice/presentation/ink_trip_screen.dart';
 
 import '../../practice/presentation/practice_screen.dart';
 import '../domain/personal_repository.dart';
 import 'learning_widgets.dart';
 
 class TodayScreen extends ConsumerWidget {
-  const TodayScreen({super.key, required this.onBrowse, this.scrollController});
+  const TodayScreen({super.key, required this.onBrowse});
 
   final VoidCallback onBrowse;
-  final ScrollController? scrollController;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -26,6 +29,10 @@ class TodayScreen extends ConsumerWidget {
     final questionsAsync = ref.watch(cachedQuestionsProvider);
     final attemptsAsync = ref.watch(practiceAttemptsProvider);
 
+    final progress =
+        ref.watch(tutorProgressProvider).valueOrNull ??
+        const <String, TutorCheckpoint>{};
+    final tutorReady = ref.watch(tutorLessonProvider) != null;
     final checkpoint = ref.watch(checkpointProvider);
     final states = [
       profile,
@@ -35,7 +42,7 @@ class TodayScreen extends ConsumerWidget {
       checkpoint,
     ];
     if (states.any((s) => s.hasError)) {
-      return LearningError(
+      return _DailyError(
         message: 'Chưa đọc được bài học.',
         onRetry: () {
           ref.invalidate(profileProvider);
@@ -55,7 +62,7 @@ class TodayScreen extends ConsumerWidget {
     final colors = Theme.of(context).colorScheme;
     return overview.when(
       loading: () => const _TodaySkeleton(),
-      error: (_, _) => LearningError(
+      error: (_, _) => _DailyError(
         message: 'Chưa đọc được nội dung học hôm nay.',
         onRetry: () {
           ref.invalidate(catalogProvider);
@@ -128,6 +135,20 @@ class TodayScreen extends ConsumerWidget {
               ?.id,
           maxQuestions: 2,
         );
+        final now = DateTime.now();
+        final finished =
+            lesson.action == DailyAction.scene &&
+            practicedPairToday(review, attemptsAsync.requireValue, now);
+        final nextReview = finished
+            ? ref
+                  .watch(reviewStatesProvider)
+                  .asData
+                  ?.value
+                  .where((state) => state.grammarId == review.first.grammarId)
+                  .firstOrNull
+                  ?.dueAt
+                  ?.toLocal()
+            : null;
         void openScene() => open(
           SceneScreen(
             resume: resume,
@@ -160,98 +181,145 @@ class TodayScreen extends ConsumerWidget {
           );
         }
 
-        return LearningPage(
-          storageKey: 'today',
-          controller: scrollController,
+        final options = tutorUnits.where(
+          (u) =>
+              catalog[u.id]?.pattern == u.pattern &&
+              progress[u.id]?.stage != TutorStage.complete,
+        );
+        final pick =
+            options.where((u) => progress[u.id] != null).firstOrNull ??
+            options.where((u) => u.level == level).firstOrNull;
+        final stage = progress[pick?.id]?.stage;
+        final suggest =
+            tutorReady &&
+            pick != null &&
+            resume == null &&
+            (stage != null ||
+                (!finished &&
+                    (lesson.action == DailyAction.scene ||
+                        lesson.action == DailyAction.practice)));
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            LearningHeading(
-              'Hôm nay · ${first?.level ?? (resume != null ? 'N5' : level)}',
-              key: const ValueKey('daily-lesson'),
-              trailing: Text(
-                switch (lesson.action) {
-                  DailyAction.resume => 'Đang học',
-                  DailyAction.scene => 'Hội thoại',
-                  DailyAction.browse => 'Tra cứu mẫu',
-                  DailyAction.practice => 'Luyện tập',
-                  _ => 'Ôn tập',
-                },
+            const SizedBox(height: 10),
+            if (suggest) ...[
+              Text(
+                '${pick.level}   /   ${pick.pattern}',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                stage == null ? pick.meaning : pick.prompt(stage).question,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TutorArt(
+                place: pick.prompt(stage ?? TutorStage.weekend).place,
+                compact: true,
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                key: const ValueKey('daily-start'),
+                onPressed: () => stage == null
+                    ? openGrammar(context, catalog[pick.id]!)
+                    : open(TutorScreen(id: pick.id)),
+                icon: const Icon(Icons.arrow_forward),
+                iconAlignment: IconAlignment.end,
+                label: Text(stage == null ? 'Học ${pick.pattern}' : 'Học tiếp'),
+              ),
+            ] else ...[
+              Text(
+                'Hôm nay · ${first?.level ?? (resume != null ? 'N5' : level)}',
+                key: const ValueKey('daily-lesson'),
                 style: Theme.of(
                   context,
                 ).textTheme.labelLarge?.copyWith(color: colors.primary),
               ),
-            ),
-            if (count == 0 && lesson.action != DailyAction.browse) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: SizedBox(
-                  height: (MediaQuery.sizeOf(context).shortestSide * 0.43)
-                      .clamp(105.0, 220.0),
-                  child: Semantics(
-                    image: true,
-                    label: 'Nhân viên bên tranh núi Phú Sĩ và máy ảnh',
-                    child: CustomPaint(painter: const GalleryPainter()),
-                  ),
+              Text(
+                finished ? 'Đã ôn 2 câu xin phép' : title,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 6),
+              if (finished) ...[
+                Text(
+                  '写真を撮ってもいいですか。',
+                  locale: const Locale('ja'),
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-              ),
-              const SizedBox(height: 20),
-            ],
-            Text(
-              title,
-              style: Theme.of(
-                context,
-              ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 10),
-            Text(detail, style: Theme.of(context).textTheme.bodyLarge),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              key: const ValueKey('daily-start'),
-              onPressed: start,
-              icon: Icon(
-                lesson.action == DailyAction.browse
-                    ? Icons.search_rounded
-                    : Icons.arrow_forward_rounded,
-              ),
-              iconAlignment: IconAlignment.end,
-              label: Text(cta),
-            ),
-            const SizedBox(height: 22),
-            LearningSection(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              children: [
-                for (final (icon, label, run)
-                    in <(IconData, String, VoidCallback)>[
-                      if (count != 0 || lesson.action == DailyAction.browse)
-                        (
-                          Icons.forum_outlined,
-                          'Bảo tàng · Hội thoại N5',
-                          openScene,
-                        ),
-                      (
-                        Icons.document_scanner_outlined,
-                        'Quét ảnh hoặc nhập câu',
-                        () => open(const SentenceReviewScreen()),
-                      ),
-                      (
-                        Icons.tune_rounded,
-                        'Tùy chỉnh bài luyện',
-                        () => open(const PracticeSetupScreen()),
-                      ),
-                    ])
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(icon, size: 22),
-                    title: Text(
-                      label,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    trailing: Icon(
-                      Icons.chevron_right_rounded,
-                      color: colors.onSurfaceVariant,
-                    ),
-                    onTap: run,
+                const Text('Tôi chụp ảnh được không?'),
+                if (nextReview != null && nextReview.isAfter(now)) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Ôn lại 〜てもいい vào ${nextReview.day}/${nextReview.month}/${nextReview.year}.',
                   ),
-              ],
+                ],
+              ] else
+                Text(detail, style: Theme.of(context).textTheme.bodyLarge),
+              const SizedBox(height: 20),
+              if (finished)
+                OutlinedButton.icon(
+                  key: const ValueKey('daily-start'),
+                  onPressed: openScene,
+                  icon: const Icon(Icons.replay_rounded),
+                  label: const Text('Luyện lại hội thoại'),
+                )
+              else
+                FilledButton.icon(
+                  key: const ValueKey('daily-start'),
+                  onPressed: start,
+                  icon: Icon(
+                    lesson.action == DailyAction.browse
+                        ? Icons.search_rounded
+                        : Icons.arrow_forward_rounded,
+                  ),
+                  iconAlignment: IconAlignment.end,
+                  label: Text(cta),
+                ),
+            ],
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                icon: const Icon(Icons.tune, size: 18),
+                label: const Text('Bài luyện khác'),
+                onPressed: () async {
+                  final selected = await showModalBottomSheet<int>(
+                    context: context,
+                    showDragHandle: true,
+                    builder: (sheet) => SafeArea(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final (i, name) in [
+                              'Bảo tàng · Hội thoại N5',
+                              'Đối đáp Nhật · Việt',
+                              'Vẽ trợ từ · Chuyến đi Phú Sĩ',
+                              'Tùy chỉnh bài luyện',
+                            ].indexed)
+                              ListTile(
+                                title: Text(name),
+                                onTap: () => Navigator.pop(sheet, i),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                  if (!context.mounted) return;
+                  switch (selected) {
+                    case 0:
+                      openScene();
+                    case 1:
+                      open(const DialogueScreen());
+                    case 2:
+                      open(const InkTripScreen());
+                    case 3:
+                      open(const PracticeSetupScreen());
+                  }
+                },
+              ),
             ),
           ],
         );
@@ -260,41 +328,24 @@ class TodayScreen extends ConsumerWidget {
   }
 }
 
+class _DailyError extends StatelessWidget {
+  const _DailyError({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+  @override
+  Widget build(BuildContext context) => Wrap(
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(message),
+      TextButton(onPressed: onRetry, child: const Text('Thử lại')),
+    ],
+  );
+}
+
 class _TodaySkeleton extends StatelessWidget {
   const _TodaySkeleton();
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Đang tải bài hôm nay',
-    child: const LearningPage(
-      storageKey: 'today-loading',
-      children: [
-        SizedBox(
-          height: 48,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: SkeletonBox(width: 150, height: 24),
-          ),
-        ),
-        SizedBox(height: 12),
-        SkeletonBox(height: 154, borderRadius: 18),
-        SizedBox(height: 20),
-        SkeletonBox(height: 30, highlighted: true),
-        SizedBox(height: 12),
-        SkeletonBox(height: 16),
-        SizedBox(height: 24),
-        Stack(
-          alignment: Alignment.center,
-          children: [
-            SkeletonBox(height: 48, borderRadius: 12),
-            SizedBox.square(
-              dimension: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) => const SkeletonBox(height: 110);
 }
 
 class GalleryPainter extends CustomPainter {

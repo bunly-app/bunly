@@ -214,6 +214,7 @@ ThemeData bunlyTheme(Brightness brightness) {
   final baseTheme = ThemeData(
     useMaterial3: true,
     colorScheme: colors,
+    fontFamily: 'Montserrat',
     fontFamilyFallback: const ['Noto Sans JP', 'Noto Sans'],
   );
   final type = baseTheme.textTheme;

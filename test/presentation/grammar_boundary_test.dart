@@ -49,7 +49,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tra cứu'));
+      await tester.tap(find.text('Học'));
       await tester.pumpAndSettle();
       final notice = find.text(
         'Đang đọc nội dung đã tải trên thiết bị; chưa cập nhật từ máy chủ.',
@@ -68,6 +68,8 @@ void main() {
       await tester.tap(find.text('Thử lại'));
       await tester.pumpAndSettle();
       expect(notice, findsNothing);
+      await tester.ensureVisible(find.text('Kho ngữ pháp'));
+      await tester.pumpAndSettle();
       expect(find.text('N4 · 〜たことがある'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await learning.changes.close();

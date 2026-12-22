@@ -1,4 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'package:bunly/features/ocr/presentation/region_screen.dart';
+import 'package:bunly/features/practice/domain/tutor.dart';
+import 'package:bunly/features/practice/presentation/tutor_screen.dart';
+import 'package:bunly/features/grammar/data/grammar_mapper.dart';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:bunly/app/bunly_app.dart';
 import 'package:bunly/app/bunly_theme.dart';
@@ -105,7 +112,214 @@ Future<void> _revealAndTap(
   await tester.pumpAndSettle();
 }
 
+class _FullCatalog implements GrammarRepository {
+  @override
+  Future<GrammarCatalog> load() async => GrammarCatalog(
+    (jsonDecode(File('assets/data/grammar.json').readAsStringSync()) as List)
+        .cast<Map<String, dynamic>>()
+        .map(grammarFromJson)
+        .toList(),
+    origin: GrammarOrigin.source,
+  );
+}
+
+class _EmptyCheckpoint implements TutorStore {
+  @override
+  Future<Map<String, TutorCheckpoint>> readAll() async => {};
+  @override
+  Future<void> save(String id, TutorCheckpoint point) async =>
+      fail('Opening a lesson cannot advance it');
+}
+
+class _RepairableOcr extends FakeOcrRepository implements RegionOcrRepository {
+  final image = File('assets/ocr/real0.jpg').readAsBytesSync();
+  @override
+  Future<OcrDraft?> scanRegion(OcrSource source, SelectRegion select) async {
+    await select(image);
+    return scan(source);
+  }
+
+  @override
+  Future<OcrDraft?> scanBytes(Uint8List png) async => fail('Unexpected rescan');
+}
+
 void main() {
+  testWidgets(
+    'Repair replaces the selected glyph, reusing the original image once',
+    (tester) async {
+      final auth = SessionAuth()..user = const AppUser('mock', '');
+      final ocr = _RepairableOcr()
+        ..nextDraft = OcrDraft(draftId: 'repair', text: '映画を見たぃです。');
+      addTearDown(() async {
+        await auth.controller.close();
+        await auth.recoveryController.close();
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            configProvider.overrideWithValue(const AppConfig()),
+            authRepositoryProvider.overrideWithValue(auth),
+            grammarRepositoryProvider.overrideWithValue(_FullCatalog()),
+            ocrRepositoryProvider.overrideWithValue(ocr),
+          ],
+          child: MaterialApp(home: const SentenceReviewScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final list = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('sentence-review')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await _revealAndTap(
+        tester,
+        find.byKey(const ValueKey('ocr-gallery-button')),
+        scrollable: list,
+      );
+      final input = find.byKey(const ValueKey('sentence-input'));
+      final controller = tester
+          .widget<EditableText>(
+            find.descendant(of: input, matching: find.byType(EditableText)),
+          )
+          .controller;
+      expect(controller.text, '映画を見たぃです。');
+      controller.selection = const TextSelection(
+        baseOffset: 5,
+        extentOffset: 6,
+      );
+      final repair = find.byKey(const ValueKey('ocr-repair'));
+      await _reveal(tester, repair, scrollable: list);
+      await tester.tap(repair);
+      // The native image decoder runs outside the widget test clock.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      final screen = find.byType(RegionScreen);
+      final region = tester.widget<RegionScreen>(screen);
+      expect(region.bytes, same(ocr.image));
+      expect(region.glyphOnly, isTrue);
+      region.onGlyph!('い');
+      Navigator.of(tester.element(screen)).pop();
+      await tester.pumpAndSettle();
+      expect(controller.text, '映画を見たいです。');
+      expect(ocr.sourceCalls, [OcrSource.gallery]);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  for (final edited in ['映画を見たいです。', '東京駅', '映画を見たいです。写真を撮ってもいいですか。']) {
+    testWidgets(
+      'Edited OCR maps locally without copying the answer ($edited)',
+      (tester) async {
+        final auth = SessionAuth()..user = const AppUser('mock', '');
+        final learning = PersonalFake();
+        final practice = FakePracticeStorageRepository();
+        final ocr = FakeOcrRepository(
+          nextDraft: OcrDraft(
+            draftId: 'fixture',
+            text: '映画を見たぃです。',
+            rawText: '映画を見たぃです。',
+            lines: const [OcrLine(text: '映画を見たぃです。', confidence: .65)],
+            averageConfidence: .65,
+            minConfidence: .65,
+            latencyMs: 2,
+          ),
+        );
+        addTearDown(() async {
+          await auth.controller.close();
+          await auth.recoveryController.close();
+          await closeLearning(learning);
+          await practice.dispose();
+        });
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              configProvider.overrideWithValue(const AppConfig()),
+              authRepositoryProvider.overrideWithValue(auth),
+              grammarRepositoryProvider.overrideWithValue(_FullCatalog()),
+              learningRepositoryProvider.overrideWithValue(learning),
+              practiceStorageRepositoryProvider.overrideWithValue(practice),
+              ocrRepositoryProvider.overrideWithValue(ocr),
+              tutorLessonProvider.overrideWithValue(
+                TutorLesson(_EmptyCheckpoint()),
+              ),
+              tutorVoiceProvider.overrideWith((_) async => false),
+            ],
+            child: MaterialApp(
+              theme: bunlyTheme(Brightness.light),
+              home: const SentenceReviewScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        Finder scroll(String key) => find
+            .descendant(
+              of: find.byKey(PageStorageKey(key)),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await _revealAndTap(
+          tester,
+          find.byKey(const ValueKey('ocr-gallery-button')),
+          scrollable: scroll('sentence-review'),
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('sentence-input')),
+          edited,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('sentence-primary-cta')));
+        await tester.pumpAndSettle();
+        final screen = tester.widget<SentenceResultScreen>(
+          find.byType(SentenceResultScreen),
+        );
+        final matches = screen.result!.matches;
+        if (edited == '東京駅') {
+          expect(matches, isEmpty);
+          await _reveal(
+            tester,
+            find.text('Tìm thủ công trong Kho ngữ pháp'),
+            scrollable: scroll('sentence-result'),
+            delta: 160,
+          );
+          expect(find.byType(TutorIntro), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+          return;
+        }
+        if (edited == '映画を見たいです。') {
+          expect(matches.single.id, taiId);
+        }
+        if (edited.contains('写真')) {
+          expect(matches.map((p) => p.pattern), containsAll(['〜たい', '〜てもいい']));
+        }
+        await _revealAndTap(
+          tester,
+          find.text('Xem chi tiết mẫu và ví dụ').first,
+          scrollable: scroll('sentence-result'),
+        );
+        expect(
+          tester.widget<TutorIntro>(find.byType(TutorIntro)).unit.id,
+          matches.first.id,
+        );
+        final start = find.byKey(const ValueKey('tutor-start'));
+        await tester.ensureVisible(start);
+        await tester.pumpAndSettle();
+        await tester.tap(start);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TutorScreen>(find.byType(TutorScreen)).id,
+          matches.first.id,
+        );
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const ValueKey('tutor-draft')))
+              .controller!
+              .text,
+          isEmpty,
+        );
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
   testWidgets('Review actions stay tappable at 200% after mistakes and skips', (
     tester,
   ) async {
@@ -450,7 +664,7 @@ void main() {
       expect(find.text('1 mẫu đến hạn ôn'), findsOneWidget);
       final todayScroll = find
           .descendant(
-            of: find.byKey(const PageStorageKey('today')),
+            of: find.byKey(const PageStorageKey('grammar-list')),
             matching: find.byType(Scrollable),
           )
           .first;

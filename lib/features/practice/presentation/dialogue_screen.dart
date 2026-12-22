@@ -1,0 +1,413 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../app/providers.dart';
+import '../../grammar/presentation/listen_button.dart';
+import '../domain/dialogue.dart';
+import 'echo_sheet.dart';
+
+class DialogueEntry extends StatelessWidget {
+  const DialogueEntry({super.key});
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(
+      Icons.forum_outlined,
+      color: Theme.of(context).colorScheme.primary,
+    ),
+    title: const Text('Đối đáp Nhật · Việt'),
+    subtitle: const Text('Phú Sĩ, rạp phim và bảo tàng'),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () => Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const DialogueScreen()),
+    ),
+  );
+}
+
+class DialogueScreen extends ConsumerStatefulWidget {
+  const DialogueScreen({super.key});
+  @override
+  ConsumerState<DialogueScreen> createState() => _DialogueState();
+}
+
+class _DialogueState extends ConsumerState<DialogueScreen> {
+  final field = TextEditingController(), scroll = ScrollController();
+  late final mic = ref.read(speakTurnProvider);
+  final answers = <String>[];
+  final retried = <int>{};
+  Dialogue scene = Dialogue.trip;
+  Exchange? get turn =>
+      answers.length < scene.turns.length ? scene.turns[answers.length] : null;
+  bool? japanese, vietnamese;
+  bool recording = false, showAnswer = false;
+  bool autoPlay = false;
+  String? message;
+  int session = 0;
+  List<String> tiles = [];
+  @override
+  void initState() {
+    super.initState();
+    prepare();
+    checkMic();
+  }
+
+  void prepare() {
+    message = null;
+    showAnswer = false;
+    field.clear();
+    tiles = [...?turn?.pieces]..shuffle();
+    if (tiles.length > 1 && tiles.join() == turn?.pieces.join()) {
+      tiles.add(tiles.removeAt(0));
+    }
+  }
+
+  Future<void> checkMic() async {
+    final ja = await mic.enabled(false);
+    if (!mounted) return;
+    final vi = await mic.enabled(true);
+    if (mounted) {
+      setState(() {
+        japanese = ja;
+        vietnamese = vi;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    if (recording) unawaited(mic.cancel());
+    field.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void changeScene(Dialogue value) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      scene = value;
+      answers.clear();
+      retried.clear();
+      prepare();
+    });
+    if (scroll.hasClients) scroll.jumpTo(0);
+  }
+
+  void submit() {
+    if (recording || turn == null) return;
+    FocusScope.of(context).unfocus();
+    final input = field.text.trim();
+    final hint = turn!.check(input);
+    setState(() {
+      if (hint != null) {
+        message = hint;
+        retried.add(answers.length);
+      } else {
+        answers.add(input);
+        prepare();
+        if (scroll.hasClients) scroll.jumpTo(0);
+      }
+    });
+  }
+
+  Future<void> speak(bool vi) async {
+    if (recording || turn == null) return;
+    FocusScope.of(context).unfocus();
+    final id = ++session;
+    setState(() {
+      recording = true;
+      message = null;
+    });
+    final draft = field.value;
+    final words = await mic(vi);
+    if (!mounted || session != id) return;
+    setState(() {
+      recording = false;
+      if (words == null || words.trim().isEmpty) {
+        message =
+            'Chưa nhận được câu. Nếu vừa cấp quyền, chạm mic lần nữa hoặc ghép câu.';
+      } else if (vi) {
+        message = '“$words”\n${turn!.coach(words)}';
+      } else {
+        if (field.value != draft) return;
+        final range = draft.selection.isValid
+            ? draft.selection
+            : TextSelection.collapsed(offset: draft.text.length);
+        final text = draft.text.replaceRange(range.start, range.end, words);
+        if (text.length > 96) {
+          message = 'Câu quá dài. Hãy nói một đoạn ngắn hơn.';
+          return;
+        }
+        field.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(
+            offset: range.start + words.length,
+          ),
+        );
+        message = 'Kiểm tra câu vừa nghe rồi nhấn Trả lời.';
+      }
+    });
+  }
+
+  void cancel() {
+    session++;
+    unawaited(mic.cancel());
+    setState(() => recording = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), colors = theme.colorScheme;
+    final line = turn;
+    final total = scene.turns.length;
+    final prompt = line?.prompt ?? scene.ending;
+    final audio = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final hasMic = japanese == true || vietnamese == true;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Đối đáp Nhật · Việt'),
+        actions: [
+          if (audio && ref.watch(samplePackProvider))
+            IconButton(
+              tooltip: autoPlay ? 'Tắt tự đọc câu mới' : 'Tự đọc câu mới',
+              onPressed: recording
+                  ? null
+                  : () => setState(() => autoPlay = !autoPlay),
+              icon: Icon(
+                autoPlay ? Icons.volume_up_rounded : Icons.volume_off_outlined,
+              ),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: ListView(
+              controller: scroll,
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 36),
+              children: [
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final item in Dialogue.values)
+                      ChoiceChip(
+                        showCheckmark: false,
+                        label: Text(item.title),
+                        selected: item == scene,
+                        onSelected: recording
+                            ? null
+                            : (selected) {
+                                if (selected) changeScene(item);
+                              },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                LinearProgressIndicator(
+                  value: answers.length / total,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                const SizedBox(height: 18),
+                if (answers.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      answers.last,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                TweenAnimationBuilder<double>(
+                  key: ValueKey(prompt),
+                  tween: Tween(begin: 0, end: 1),
+                  duration: Duration(
+                    milliseconds: MediaQuery.disableAnimationsOf(context)
+                        ? 0
+                        : 280,
+                  ),
+                  builder: (_, v, child) => Opacity(
+                    opacity: v,
+                    child: Transform.translate(
+                      offset: Offset(-18 * (1 - v), 0),
+                      child: child,
+                    ),
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: const BorderRadius.only(
+                        topRight: Radius.circular(22),
+                        bottomLeft: Radius.circular(22),
+                        bottomRight: Radius.circular(22),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          prompt,
+                          locale: const Locale('ja'),
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            color: colors.onPrimaryContainer,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          line?.subtitle ?? scene.translation,
+                          style: TextStyle(color: colors.onPrimaryContainer),
+                        ),
+                        if (!recording)
+                          ListenButton(
+                            prompt,
+                            foreground: colors.onPrimaryContainer,
+                            key: ValueKey((prompt, autoPlay)),
+                            expanded: true,
+                            autoPlay: autoPlay && audio && message == null,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                if (line == null) ...[
+                  Text(
+                    'Đã đáp đủ $total lượt',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  Text('Số lượt đã thử lại · ${retried.length}'),
+                  for (final (i, exchange) in scene.turns.indexed)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(exchange.subtitle),
+                      subtitle: Text(answers[i]),
+                      trailing: ListenButton(exchange.sample),
+                    ),
+                  FilledButton(
+                    onPressed: () => changeScene(
+                      Dialogue.values[(scene.index + 1) %
+                          Dialogue.values.length],
+                    ),
+                    child: const Text('Tình huống tiếp theo'),
+                  ),
+                  TextButton(
+                    onPressed: () => changeScene(scene),
+                    child: const Text('Luyện lại'),
+                  ),
+                ] else ...[
+                  Text(line.goal, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: field,
+                    enabled: !recording,
+                    maxLength: 96,
+                    maxLines: 2,
+                    minLines: 1,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    enableIMEPersonalizedLearning: false,
+                    decoration: InputDecoration(
+                      hintText: 'Gõ tiếng Nhật hoặc ghép bên dưới',
+                      counterText: '',
+                      suffixIcon: IconButton(
+                        tooltip: 'Xóa câu',
+                        onPressed: recording ? null : () => setState(prepare),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ),
+                    onChanged: (_) {
+                      if (message != null) setState(() => message = null);
+                    },
+                  ),
+                  if (recording)
+                    FilledButton.tonalIcon(
+                      onPressed: cancel,
+                      icon: const Icon(Icons.stop_circle_outlined),
+                      label: const Text('Dừng nghe mic'),
+                    )
+                  else ...[
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final part in tiles)
+                          ActionChip(
+                            label: Text(part),
+                            onPressed: () => setState(() {
+                              if (field.text.length + part.length > 96) return;
+                              field.text += part;
+                              tiles.remove(part);
+                              message = null;
+                            }),
+                          ),
+                      ],
+                    ),
+                    if (hasMic)
+                      Wrap(
+                        children: [
+                          if (japanese == true)
+                            TextButton.icon(
+                              onPressed: () => speak(false),
+                              icon: const Icon(Icons.mic_none),
+                              label: const Text('Đáp tiếng Nhật'),
+                            ),
+                          if (vietnamese == true)
+                            TextButton.icon(
+                              onPressed: () => speak(true),
+                              icon: const Icon(Icons.tips_and_updates_outlined),
+                              label: const Text('Nói ý tiếng Việt'),
+                            ),
+                        ],
+                      ),
+                    if (message != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Text(
+                            message!,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: colors.primary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      onPressed: submit,
+                      child: const Text('Trả lời'),
+                    ),
+                    if (showAnswer) ...[
+                      Text(
+                        line.sample,
+                        style: theme.textTheme.titleMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                      ListenButton(line.sample, expanded: true),
+                    ] else
+                      TextButton(
+                        onPressed: () => setState(() => showAnswer = true),
+                        child: const Text('Xem câu mẫu'),
+                      ),
+                    EchoButton(line.sample, line.goal),
+                    Text(
+                      hasMic
+                          ? 'Mic theo lượt trên máy · Đối chiếu theo mẫu'
+                          : audio && japanese != null
+                          ? 'Máy chưa có nhận dạng giọng ngoại tuyến. Bạn có thể thu và tự nghe lại.'
+                          : 'Luyện theo mẫu · Không lưu câu trả lời',
+                      style: theme.textTheme.bodySmall,
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

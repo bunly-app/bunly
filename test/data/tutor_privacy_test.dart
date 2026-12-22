@@ -1,0 +1,57 @@
+import 'package:bunly/app/config.dart';
+import 'package:bunly/app/providers.dart';
+import 'package:bunly/core/database/app_database.dart';
+import 'package:bunly/features/auth/domain/auth_repository.dart';
+import 'package:bunly/features/learning/domain/note.dart';
+import 'package:bunly/features/practice/data/local_practice_storage_repository.dart';
+import 'package:bunly/features/practice/domain/tutor.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test(
+    'A signed-in user can save a sentence locally without starting a remote worker',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      const config = AppConfig(
+        connected: true,
+        supabaseUrl: 'https://example.invalid',
+      );
+      final c = ProviderContainer(
+        overrides: [
+          configProvider.overrideWithValue(config),
+          databaseProvider.overrideWithValue(db),
+          userProvider.overrideWith(
+            (_) => Stream.value(const AppUser('mock', '')),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      await c.read(userProvider.future);
+      expect(c.read(learningSyncProvider), isNull);
+      expect(c.read(practiceSyncProvider), isNull);
+      expect(c.read(grammarAnalysisRepositoryProvider), isNull);
+      expect(c.read(sceneBridgeProvider), isNull);
+      expect(
+        (c.read(practiceStorageRepositoryProvider)
+                as LocalPracticeStorageRepository)
+            .queueRemote,
+        isFalse,
+      );
+      await c
+          .read(learningRepositoryProvider)
+          .saveNote(
+            Note(
+              id: 'test',
+              grammarId: taiId,
+              content: '映画を見たいです',
+              updatedAt: DateTime.utc(2026),
+            ),
+          );
+      expect((await db.select(db.localNotes).getSingle()).content, '映画を見たいです');
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+    },
+  );
+}

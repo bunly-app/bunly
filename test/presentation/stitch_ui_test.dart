@@ -114,7 +114,7 @@ void main() {
     },
   );
 
-  testWidgets('S07: tapping active Tra cứu destination scrolls back to top', (
+  testWidgets('S07: tapping active Học destination scrolls back to top', (
     tester,
   ) async {
     final learning = PersonalFake();
@@ -134,7 +134,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Tra cứu'),
+        matching: find.text('Học'),
       ),
     );
     await tester.pumpAndSettle();
@@ -150,7 +150,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Tra cứu'),
+        matching: find.text('Học'),
       ),
     );
     await tester.pumpAndSettle();
@@ -179,7 +179,7 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.tap(find.text('Tra cứu'));
+      await tester.tap(find.text('Học'));
       await tester.pump();
       final grammarList = find.byKey(const PageStorageKey('grammar-list'));
       expect(find.text('Đang tải cấu trúc từ kho dữ liệu…'), findsOneWidget);
@@ -208,7 +208,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tra cứu'));
+      await tester.tap(find.text('Học'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Kho ngữ pháp'));
       await tester.pumpAndSettle();
       expect(find.text('N4 · 〜たことがある'), findsOneWidget);
       expect(
@@ -217,6 +219,12 @@ void main() {
         ),
         findsOneWidget,
       );
+      await tester.ensureVisible(
+        find.text(
+          'Đang đọc nội dung đã tải trên thiết bị; chưa cập nhật từ máy chủ.',
+        ),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(
         find.text(
           'Đang đọc nội dung đã tải trên thiết bị; chưa cập nhật từ máy chủ.',

@@ -63,7 +63,7 @@ void main() {
     expect(find.text('Đã lưu trên thiết bị.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tra cứu'));
+    await tester.tap(find.text('Học'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'たい');
     await tester.pumpAndSettle();

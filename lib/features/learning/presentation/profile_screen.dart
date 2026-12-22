@@ -74,7 +74,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final connected = ref.watch(configProvider).connected;
     final user = ref.watch(userProvider).valueOrNull;
     final signOut = ref.watch(signOutControllerProvider);
-    final pendingSync = connected
+    final syncLearning = ref.watch(configProvider).syncLearning;
+    final pendingSync = syncLearning
         ? ref.watch(pendingSyncProvider)
         : const AsyncData(0);
     final themePref = ref.watch(themeControllerProvider);
@@ -270,7 +271,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   children: [
                                     Text(
                                       connected
-                                          ? 'Tài khoản & Đồng bộ'
+                                          ? 'Tài khoản'
                                           : 'Tài khoản cục bộ',
                                       style: Theme.of(context)
                                           .textTheme
@@ -292,7 +293,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ),
                                       child: Text(
                                         connected
-                                            ? 'Đã kết nối máy chủ'
+                                            ? 'Đã đăng nhập'
                                             : 'Chế độ ngoại tuyến',
                                         style: Theme.of(context)
                                             .textTheme
@@ -322,7 +323,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 if (connected) ...[
                                   const SizedBox(height: 4),
                                   Text(
-                                    pendingSync.hasError
+                                    !syncLearning
+                                        ? 'Bài làm, tiến độ và ghi chú chỉ lưu trên máy này.'
+                                        : pendingSync.hasError
                                         ? 'Chưa đọc được hàng đợi đồng bộ'
                                         : (pendingSync.valueOrNull ?? 0) > 0
                                         ? 'Tự đồng bộ: còn ${pendingSync.valueOrNull} mục chờ mạng'
@@ -344,22 +347,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           spacing: 10,
                           runSpacing: 10,
                           children: [
-                            OutlinedButton.icon(
-                              onPressed: _syncing ? null : _syncNow,
-                              icon: _syncing
-                                  ? SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: colors.primary,
-                                      ),
-                                    )
-                                  : const Icon(Icons.sync),
-                              label: Text(
-                                _syncing ? 'Đang đồng bộ…' : 'Đồng bộ ngay',
+                            if (syncLearning)
+                              OutlinedButton.icon(
+                                onPressed: _syncing ? null : _syncNow,
+                                icon: _syncing
+                                    ? SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: colors.primary,
+                                        ),
+                                      )
+                                    : const Icon(Icons.sync),
+                                label: Text(
+                                  _syncing ? 'Đang đồng bộ…' : 'Đồng bộ ngay',
+                                ),
                               ),
-                            ),
                             OutlinedButton.icon(
                               onPressed: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(

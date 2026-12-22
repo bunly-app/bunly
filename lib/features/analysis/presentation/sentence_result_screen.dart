@@ -383,7 +383,7 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                     Text(
                       isAiResult
                           ? 'Chưa nhận diện được mẫu nào trong kho Bunly.'
-                          : 'Chưa có ví dụ trùng trong kho hiện tại.',
+                          : 'Chưa tìm thấy mẫu trong câu này.',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -391,7 +391,7 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Điều này không có nghĩa câu sai hoặc không chứa ngữ pháp. Bạn có thể sửa câu, chọn câu ví dụ, hoặc quay lại Tra cứu để tìm thủ công.',
+                      'Câu vẫn có thể đúng. Bạn có thể sửa chữ nhận dạng hoặc tìm mẫu trong tab Học.',
                       style: TextStyle(color: colors.onSurfaceVariant),
                       textAlign: TextAlign.center,
                     ),

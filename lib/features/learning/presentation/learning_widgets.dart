@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../app/bunly_theme.dart';
 import '../../grammar/domain/grammar_point.dart';
 import '../../grammar/presentation/grammar_detail_screen.dart';
+import '../../grammar/presentation/listen_button.dart';
+import '../../practice/presentation/echo_sheet.dart';
 import '../domain/personal_repository.dart';
 
-/// Keeps the top of the four destinations aligned even when the action wraps.
+/// Keeps the top of the destinations aligned even when the action wraps.
 class LearningHeading extends StatelessWidget {
   const LearningHeading(this.title, {super.key, this.trailing});
   final String title;
@@ -410,13 +412,22 @@ class GrammarExamplePanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            example.japanese,
-            style: const TextStyle(
-              fontSize: 18,
-              height: 1.6,
-              fontWeight: FontWeight.w500,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  example.japanese,
+                  locale: const Locale('ja'),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    height: 1.6,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              ListenButton(example.japanese),
+              EchoButton(example.japanese, example.vietnamese, compact: true),
+            ],
           ),
           const SizedBox(height: 8),
           Container(

@@ -1,0 +1,655 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../app/providers.dart';
+import '../../grammar/presentation/listen_button.dart';
+import '../domain/dialogue.dart';
+import '../domain/tutor.dart';
+import '../domain/tutor_units.dart';
+import 'ink_pad.dart';
+import 'tutor_art.dart';
+
+export 'tutor_art.dart' show TutorArt;
+
+class TutorIntro extends ConsumerStatefulWidget {
+  const TutorIntro({super.key, required this.unit});
+  final TutorUnit unit;
+  @override
+  ConsumerState<TutorIntro> createState() => _TutorIntroState();
+}
+
+class _TutorIntroState extends ConsumerState<TutorIntro> {
+  bool wish = true;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final unit = widget.unit;
+    final stage = ref.watch(tutorProgressProvider).valueOrNull?[unit.id]?.stage;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('${unit.level}   /   Gia sư', style: theme.textTheme.labelLarge),
+        Text(
+          unit.pattern,
+          style: theme.textTheme.displaySmall?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(unit.meaning, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 14),
+        TutorArt(place: unit.prompts.first.place),
+        const SizedBox(height: 10),
+        TextButton(
+          onPressed: () => setState(() => wish = !wish),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(unit.stem, style: theme.textTheme.headlineMedium),
+              AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                child: Text(
+                  wish ? unit.to : unit.from,
+                  key: ValueKey(wish),
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Icon(Icons.swap_horiz_rounded),
+            ],
+          ),
+        ),
+        Center(child: Text(wish ? unit.rule : 'Chạm để xem cách đổi đuôi')),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: Text(unit.sample, style: theme.textTheme.titleLarge),
+            ),
+            ListenButton(unit.sample),
+          ],
+        ),
+        Text(unit.translation),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          key: const ValueKey('tutor-start'),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => TutorScreen(
+                id: unit.id,
+                replay: stage == TutorStage.complete,
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.arrow_forward),
+          iconAlignment: IconAlignment.end,
+          label: Text(
+            stage == TutorStage.complete
+                ? 'Luyện lại'
+                : stage == null
+                ? 'Thử đặt câu'
+                : 'Học tiếp',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class TutorScreen extends ConsumerStatefulWidget {
+  const TutorScreen({super.key, this.id = taiId, this.replay = false});
+  final bool replay;
+  final String id;
+  @override
+  ConsumerState<TutorScreen> createState() => _TutorScreenState();
+}
+
+class _TutorScreenState extends ConsumerState<TutorScreen>
+    with WidgetsBindingObserver {
+  TutorUnit get unit => tutorById[widget.id]!;
+  final inputFocus = FocusNode();
+  final field = TextEditingController();
+  final ink = InkDraft();
+  final padKey = GlobalKey();
+  late final voice = ref.read(speakTurnProvider);
+  bool voiceUsed = false;
+  bool checkingAccess = false;
+  int visibility = 0;
+  int generation = 0;
+  bool explained = false,
+      decoding = false,
+      listening = false,
+      writing = false,
+      busy = false,
+      assisted = false,
+      repeat = false;
+  TutorStage? current;
+  String? message;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.replay) {
+      repeat = true;
+      current = TutorStage.weekend;
+    }
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      visibility++;
+      if (listening) cancel();
+    }
+  }
+
+  void cancel() {
+    generation++;
+    if (listening) unawaited(voice.cancel());
+    setState(() {
+      listening = false;
+      checkingAccess = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    generation++;
+    if (listening) unawaited(voice.cancel());
+    if (voiceUsed) unawaited(voice.release());
+    inputFocus.dispose();
+    field.dispose();
+    super.dispose();
+  }
+
+  void insert(String words, {bool fromInk = false}) {
+    final sel = field.selection;
+    final start = sel.isValid ? sel.start : field.text.length;
+    final end = sel.isValid ? sel.end : start;
+    field.value = TextEditingValue(
+      text: field.text.replaceRange(start, end, words),
+      selection: TextSelection.collapsed(offset: start + words.length),
+    );
+    setState(() {
+      writing = fromInk;
+      message = fromInk ? null : 'Kiểm tra câu trước khi gửi.';
+    });
+  }
+
+  Future<void> listen() async {
+    if (checkingAccess || listening || busy) return;
+    FocusScope.of(context).unfocus();
+    if (!explained) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Nói một câu tiếng Nhật'),
+          content: const Text(
+            'Bunly cần quyền mic để nghe tối đa 10 giây. Âm thanh chỉ xử lý trên máy. Bạn có thể dừng, sửa chữ rồi mới gửi. Nếu vừa cấp quyền, hãy chạm Nói lần nữa.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Tiếp tục'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted ||
+          proceed != true ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      explained = true;
+    }
+    final id = ++generation;
+    final epoch = visibility;
+    setState(() {
+      checkingAccess = true;
+      message = null;
+    });
+    final access = await voice.checkAccess().timeout(
+      const Duration(seconds: 45),
+      onTimeout: () => MicrophoneAccess.unavailable,
+    );
+    if (!mounted || id != generation) return;
+    setState(() => checkingAccess = false);
+    if (access != MicrophoneAccess.ready ||
+        visibility != epoch ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      setState(
+        () => message = switch (access) {
+          MicrophoneAccess.denied =>
+            'Bunly chưa có quyền mic. Bạn có thể gõ hoặc viết tiếp.',
+          MicrophoneAccess.unavailable =>
+            'Chưa kiểm tra được quyền mic. Bạn có thể gõ hoặc viết.',
+          MicrophoneAccess.granted =>
+            'Đã cấp quyền. Chạm Nói lần nữa để bắt đầu.',
+          MicrophoneAccess.ready => 'Chạm Nói khi bạn sẵn sàng.',
+        },
+      );
+      return;
+    }
+    voiceUsed = true;
+    decoding = false;
+    final before = field.value;
+    setState(() {
+      listening = true;
+      writing = false;
+      message = null;
+    });
+    final raw = await voice(false).timeout(
+      const Duration(seconds: 45),
+      onTimeout: () {
+        if (mounted && id == generation) unawaited(voice.cancel());
+        return null;
+      },
+    );
+    if (!mounted || id != generation) return;
+    setState(() => listening = false);
+    if (before != field.value) return;
+    final words = raw?.replaceAll(RegExp(r'[\s　]'), '') ?? '';
+    if (words.isEmpty) {
+      setState(
+        () => message = 'Chưa nghe rõ. Hãy thử câu ngắn hơn hoặc gõ tiếp.',
+      );
+      return;
+    }
+    insert(words);
+  }
+
+  // Commit help before revealing it. Closing the route cannot reset a hint.
+  Future<void> help(TutorStage stage, String hint) async {
+    if (busy || listening || checkingAccess) return;
+    setState(() => busy = true);
+    try {
+      if (!repeat && !assisted) {
+        await ref.read(tutorLessonProvider)!.markHelp(widget.id, stage);
+        if (!mounted) return;
+        ref.invalidate(tutorProgressProvider);
+      }
+      setState(() {
+        current = stage;
+        assisted = true;
+        message = hint;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => message = 'Chưa lưu được lượt gợi ý. Hãy thử lại.');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> submit(TutorStage stage) async {
+    if (busy || listening || checkingAccess || field.text.trim().isEmpty) {
+      return;
+    }
+    final lesson = ref.read(tutorLessonProvider)!;
+    final result = unit.check(stage, field.text);
+    if (result == TutorResult.ending) {
+      await help(
+        stage,
+        unit.id == taiId
+            ? 'Bỏ ます trước khi thêm たい. Ví dụ, 見ます → 見たいです。'
+            : unit.rule,
+      );
+      return;
+    }
+    if (result != TutorResult.correct) {
+      setState(
+        () => message = result == TutorResult.different
+            ? 'Đúng mẫu ${unit.pattern}. Hãy thử trả lời đúng tình huống trên.'
+            : result.message,
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => busy = true);
+    try {
+      final next = repeat
+          ? (assisted || stage == TutorStage.weekend
+                ? stage.afterHelp
+                : TutorStage.complete)
+          : await lesson.advance(stage, id: widget.id, assisted: assisted);
+      if (!mounted) return;
+      ref.invalidate(tutorProgressProvider);
+      setState(() {
+        current = next;
+        message = assisted
+            ? 'Bạn đã sửa đúng. Thử một tình huống mới nhé.'
+            : 'Đúng rồi! Thử dùng ${unit.pattern} ở tình huống khác.';
+        assisted = false;
+        writing = false;
+        ink.clear();
+        field.clear();
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => message = 'Chưa lưu được tiến độ. Hãy gửi lại.');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = ref.watch(tutorProgressProvider);
+    final checkpoint = saved.valueOrNull?[widget.id];
+    final stage = current ?? checkpoint?.stage ?? TutorStage.weekend;
+    final prompt = stage == TutorStage.complete ? null : unit.prompt(stage);
+    final guided =
+        assisted ||
+        (!repeat && current == null && checkpoint?.assisted == true);
+    final mic = ref.watch(tutorVoiceProvider);
+    final theme = Theme.of(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Đặt câu với ${unit.pattern}'),
+        actions: [
+          if (mic.valueOrNull == true &&
+              widget.id == taiId &&
+              ref.watch(samplePackProvider))
+            IconButton(
+              tooltip: 'Thử giọng mẫu',
+              icon: const Icon(Icons.graphic_eq),
+              onPressed: listening || busy || checkingAccess
+                  ? null
+                  : () async {
+                      inputFocus.unfocus();
+                      final timer = Stopwatch()..start();
+                      voiceUsed = true;
+                      final result = voice.sample().whenComplete(timer.stop);
+                      await showModalBottomSheet<void>(
+                        context: context,
+                        useSafeArea: true,
+                        showDragHandle: true,
+                        builder: (ctx) => SafeArea(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Nhận giọng trên máy',
+                                  style: theme.textTheme.titleLarge,
+                                ),
+                                const Text(
+                                  'Dùng âm thanh có sẵn. Mic vẫn tắt.',
+                                ),
+                                const SizedBox(height: 20),
+                                const Text('Câu gốc'),
+                                Text(
+                                  unit.sample,
+                                  style: theme.textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: 16),
+                                FutureBuilder<String?>(
+                                  future: result,
+                                  builder: (_, snapshot) {
+                                    if (snapshot.connectionState !=
+                                        ConnectionState.done) {
+                                      return const LinearProgressIndicator();
+                                    }
+                                    final heard = snapshot.data;
+                                    if (heard == null) {
+                                      return const Text(
+                                        'Không đọc được mẫu. Bạn vẫn có thể gõ hoặc viết.',
+                                      );
+                                    }
+                                    final exact =
+                                        normalizeTutor(unit.sample) ==
+                                        normalizeTutor(heard);
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Vosk nhận được · ${timer.elapsedMilliseconds} ms',
+                                        ),
+                                        Text(
+                                          heard,
+                                          style: theme.textTheme.titleLarge,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          exact
+                                              ? 'Khớp câu mẫu'
+                                              : 'Có khác biệt với câu mẫu',
+                                          style: theme.textTheme.labelLarge,
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 16),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: const Text('Quay lại bài'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                      if (timer.isRunning) await voice.cancel();
+                    },
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: current == null && saved.hasError
+                ? TextButton(
+                    onPressed: () => ref.invalidate(tutorProgressProvider),
+                    child: const Text('Thử đọc lại tiến độ'),
+                  )
+                : current == null && saved.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                    children: [
+                      if (stage == TutorStage.complete) ...[
+                        const SizedBox(height: 32),
+                        Icon(
+                          Icons.task_alt,
+                          size: 56,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          'Bạn đã tự đặt câu với ${unit.pattern}.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 22),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Xong'),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            repeat = true;
+                            current = TutorStage.weekend;
+                            message = null;
+                          }),
+                          child: const Text('Luyện lại'),
+                        ),
+                      ] else ...[
+                        Text(
+                          '${stage == TutorStage.weekend || guided ? 'Luyện tập' : 'Tự đặt câu'}   /   ${prompt!.place}',
+                          style: theme.textTheme.labelLarge,
+                        ),
+                        if (!writing && !keyboard) ...[
+                          const SizedBox(height: 12),
+                          TutorArt(place: prompt.place),
+                        ],
+                        const SizedBox(height: 14),
+                        Text(
+                          prompt.question,
+                          style: theme.textTheme.titleLarge,
+                        ),
+                        if (stage == TutorStage.weekend && widget.id == taiId)
+                          const Text('週末、何をしたいですか。'),
+                        const SizedBox(height: 14),
+                        TextField(
+                          key: const ValueKey('tutor-draft'),
+                          controller: field,
+                          focusNode: inputFocus,
+                          readOnly: busy || listening || writing,
+                          enableSuggestions: false,
+                          autocorrect: false,
+                          enableIMEPersonalizedLearning: false,
+                          minLines: 1,
+                          maxLines: 3,
+                          style: theme.textTheme.titleLarge,
+                          decoration: const InputDecoration(
+                            hintText: 'Câu tiếng Nhật',
+                          ),
+                          onChanged: (_) => setState(() => message = null),
+                        ),
+                        Wrap(
+                          alignment: WrapAlignment.spaceEvenly,
+                          children: [
+                            TextButton.icon(
+                              onPressed: busy
+                                  ? null
+                                  : () {
+                                      cancel();
+                                      setState(() => writing = false);
+                                      inputFocus.requestFocus();
+                                    },
+                              icon: const Icon(Icons.keyboard),
+                              label: const Text('Gõ'),
+                            ),
+                            TextButton.icon(
+                              onPressed: busy
+                                  ? null
+                                  : () {
+                                      cancel();
+                                      FocusScope.of(context).unfocus();
+                                      setState(() {
+                                        writing = true;
+                                        message = null;
+                                      });
+                                      WidgetsBinding.instance
+                                          .addPostFrameCallback((_) {
+                                            final target =
+                                                padKey.currentContext;
+                                            if (mounted &&
+                                                writing &&
+                                                target != null) {
+                                              Scrollable.ensureVisible(
+                                                target,
+                                                alignmentPolicy:
+                                                    ScrollPositionAlignmentPolicy
+                                                        .keepVisibleAtEnd,
+                                              );
+                                            }
+                                          });
+                                    },
+                              icon: const Icon(Icons.gesture),
+                              label: const Text('Viết'),
+                            ),
+                            TextButton.icon(
+                              onPressed: busy || checkingAccess
+                                  ? null
+                                  : listening
+                                  ? cancel
+                                  : mic.valueOrNull == true
+                                  ? listen
+                                  : () => setState(
+                                      () => message =
+                                          'Chưa có gói nhận giọng Nhật trên máy. Bạn có thể gõ hoặc viết.',
+                                    ),
+                              icon: Icon(
+                                listening ? Icons.stop_circle : Icons.mic_none,
+                              ),
+                              label: Text(listening ? 'Hủy nghe' : 'Nói'),
+                            ),
+                          ],
+                        ),
+                        if (listening) ...[
+                          const LinearProgressIndicator(),
+                          if (!decoding)
+                            TextButton.icon(
+                              onPressed: () {
+                                setState(() => decoding = true);
+                                unawaited(voice.stop());
+                              },
+                              icon: const Icon(Icons.done),
+                              label: const Text('Nói xong'),
+                            )
+                          else
+                            const Text(
+                              'Đang chuyển giọng nói thành chữ trên máy…',
+                            ),
+                        ],
+                        if (writing)
+                          InkPad(
+                            key: padKey,
+                            draft: ink,
+                            controller: field,
+                            onText: (words) => insert(words, fromInk: true),
+                            onDone: () => setState(() {
+                              writing = false;
+                              message = ink.strokes.isEmpty
+                                  ? null
+                                  : 'Nét chưa chọn vẫn còn ở mục Viết.';
+                            }),
+                          ),
+                        if (message != null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Text(
+                              message!,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        if (!writing)
+                          FilledButton(
+                            key: const ValueKey('tutor-submit'),
+                            onPressed:
+                                busy ||
+                                    checkingAccess ||
+                                    listening ||
+                                    writing ||
+                                    field.text.trim().isEmpty
+                                ? null
+                                : () => submit(stage),
+                            child: Text(busy ? 'Đang lưu…' : 'Trả lời'),
+                          ),
+                        if (!writing)
+                          TextButton(
+                            onPressed: busy || checkingAccess || listening
+                                ? null
+                                : () => help(stage, 'Ví dụ: ${prompt.example}'),
+                            child: const Text('Xem câu mẫu'),
+                          ),
+                      ],
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}

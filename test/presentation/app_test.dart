@@ -144,12 +144,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Bunly'), findsOneWidget);
       expect(find.byTooltip('Hồ sơ học tập'), findsOneWidget);
-      await tester.tap(find.text('Tra cứu'));
+      await tester.tap(find.text('Học'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'đã từng');
       await tester.pumpAndSettle();
       expect(find.text('N4 · 〜たことがある'), findsOneWidget);
       expect(find.text('N5 · 〜たい'), findsNothing);
+      await tester.ensureVisible(find.text('N4 · 〜たことがある'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('N4 · 〜たことがある'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -191,6 +193,8 @@ void main() {
       expect(learning.notes.single.content, 'Ghi chú đã sửa');
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('N4 · 〜たことがある'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('N4 · 〜たことがある'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Ghi chú đã sửa'), 250);
@@ -223,7 +227,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tra cứu'));
+    await tester.tap(find.text('Học'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Kho ngữ pháp'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('N4 · 〜たことがある'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('N4 · 〜たことがある'));
     await tester.pumpAndSettle();

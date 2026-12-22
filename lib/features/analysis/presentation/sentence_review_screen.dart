@@ -1,3 +1,9 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import '../../ocr/domain/sign_reading.dart';
+import '../../ocr/presentation/sign_picker.dart';
+import '../../ocr/presentation/sign_check_screen.dart';
+import '../../ocr/presentation/region_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -28,6 +34,10 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
   late final AnalysisRequestSession _requestSession;
 
   String? _ownerId;
+  int generation = 0;
+  bool cropFirst = false;
+  // Only the last explicitly picked image, in RAM while editing this sentence.
+  Uint8List? correctionImage;
   bool scanning = false;
   bool listening = false;
   bool submitting = false;
@@ -35,6 +45,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
   bool ocrApplied = false;
   bool voiceApplied = false;
   OcrDraft? lastOcrDraft;
+  SignReading? lastSign;
   SpeechDraft? lastSpeechDraft;
   String? error;
   String? ocrWarning;
@@ -49,6 +60,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
 
   @override
   void dispose() {
+    correctionImage = null;
     text.dispose();
     focus.dispose();
     super.dispose();
@@ -56,6 +68,9 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
 
   void _resetForOwner(String? newOwnerId) {
     _ownerId = newOwnerId;
+    correctionImage = null;
+    lastSign = null;
+    generation++;
     text.text = widget.initialText;
     _requestSession.reset();
     scanning = false;
@@ -86,8 +101,13 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
     });
   }
 
-  Future<void> _scanOcr(OcrSource source) async {
+  Future<void> _scanOcr(
+    OcrSource source, {
+    bool sample = false,
+    bool correction = false,
+  }) async {
     if (scanning || listening || submitting) return;
+    final before = text.value;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       scanning = true;
@@ -95,13 +115,86 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
       ocrWarning = null;
       pendingProcessing = false;
     });
+    final current = generation;
+    final scanner = ref.read(scanJapaneseTextProvider);
+    SignReading? sign;
+    String? glyph;
+    Uint8List? original;
+    Future<Uint8List?> select(Uint8List bytes) async {
+      if (!mounted || current != generation) return null;
+      original = bytes;
+      return Navigator.push<Uint8List>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => RegionScreen(
+            bytes,
+            sign: sign,
+            scan: scanner,
+            readGlyph: ref.read(readPrintedGlyphProvider),
+            onGlyph: (ch) => glyph = ch,
+            glyphOnly: correction,
+          ),
+        ),
+      );
+    }
+
     try {
-      final draft = await ref.read(scanJapaneseTextProvider)(source);
-      if (!mounted) return;
+      final OcrDraft? draft;
+      if (correction) {
+        final bytes = correctionImage;
+        if (bytes == null) return;
+        await select(bytes);
+        draft = null;
+      } else if (sample) {
+        final index = await pickSign(context);
+        if (index == null || !mounted || current != generation) return;
+        if (index == -2) {
+          await Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const SignCheckScreen()),
+          );
+          return;
+        }
+        if (index >= 0) sign = streetSigns[index];
+        final bytes = sign == null
+            ? await sampleSign()
+            : (await rootBundle.load(sign.asset)).buffer.asUint8List();
+        final png = await select(bytes);
+        if (!mounted || generation != current) return;
+        draft = png == null ? null : await scanner.fromBytes(png);
+      } else {
+        if (!cropFirst && scanner.supportsRegion) {
+          draft = await scanner(
+            source,
+            select: (bytes) async {
+              original = bytes;
+              return bytes;
+            },
+          );
+        } else {
+          draft = await scanner(source, select: cropFirst ? select : null);
+        }
+      }
+      if (!mounted || generation != current) return;
+      if (glyph != null) {
+        if (text.text != before.text) return;
+        correctionImage = original;
+        text.selection = before.selection;
+        insert(glyph!);
+        setState(() {
+          lastOcrDraft = null;
+          lastSign = null;
+          ocrApplied = true;
+          voiceApplied = false;
+          lastSpeechDraft = null;
+        });
+        return;
+      }
       if (draft == null) {
         return;
       }
-      if (draft.text.trim().isEmpty) {
+      final recognized = draft.text;
+      if (recognized.trim().isEmpty) {
         setState(() {
           ocrWarning =
               'Không nhận diện được chữ tiếng Nhật rõ ràng từ ảnh. Bạn có thể chụp lại nơi đủ sáng hoặc nhập tay.';
@@ -109,27 +202,32 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
         return;
       }
       setState(() {
-        text.text = draft.text;
+        correctionImage = original;
+        text.text = recognized;
         text.selection = TextSelection.collapsed(offset: text.text.length);
         ocrApplied = true;
         voiceApplied = false;
         lastOcrDraft = draft;
+        lastSign = sign;
         lastSpeechDraft = null;
         _requestSession.reset();
       });
     } on OcrException catch (e) {
-      if (mounted) {
-        setState(() => ocrWarning = e.message);
+      if (mounted && current == generation) {
+        setState(() {
+          if (original != null) correctionImage = original;
+          ocrWarning = e.message;
+        });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && current == generation) {
         setState(
           () => ocrWarning =
               'Chưa thể đọc ảnh trên thiết bị lúc này. Bạn vẫn có thể nhập câu thủ công.',
         );
       }
     } finally {
-      if (mounted) setState(() => scanning = false);
+      if (mounted && current == generation) setState(() => scanning = false);
     }
   }
 
@@ -149,6 +247,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
         return;
       }
       setState(() {
+        correctionImage = null;
         text.text = draft.text;
         text.selection = TextSelection.collapsed(offset: text.text.length);
         voiceApplied = true;
@@ -437,6 +536,23 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                         ),
                         label: const Text('Chọn ảnh'),
                       ),
+                      if (!kIsWeb &&
+                          defaultTargetPlatform == TargetPlatform.android) ...[
+                        FilterChip(
+                          avatar: const Icon(Icons.crop, size: 18),
+                          label: const Text('Khoanh vùng'),
+                          selected: cropFirst,
+                          onSelected: busy
+                              ? null
+                              : (v) => setState(() => cropFirst = v),
+                        ),
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => _scanOcr(OcrSource.gallery, sample: true),
+                          child: const Text('Thử ảnh mẫu'),
+                        ),
+                      ],
                       if (ref.watch(localSpeechAvailableProvider))
                         OutlinedButton.icon(
                           key: const ValueKey('voice-input-button'),
@@ -459,6 +575,10 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                       ),
                     ),
                   ],
+                  if (cropFirst)
+                    const Text(
+                      'Để sửa một chữ, chọn chữ sai trong câu rồi khoanh chữ trên ảnh.',
+                    ),
                   if (ocrWarning != null) ...[
                     const SizedBox(height: 10),
                     Container(
@@ -473,6 +593,11 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                       ),
                     ),
                   ],
+                  if (ocrApplied &&
+                      ocrWarning == null &&
+                      lastSign != null &&
+                      lastOcrDraft != null)
+                    SignComparison(lastSign!, lastOcrDraft!.text),
                   if (ocrApplied && ocrWarning == null) ...[
                     const SizedBox(height: 10),
                     Container(
@@ -657,6 +782,19 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                       pendingProcessing = false;
                     }),
                   ),
+                  if (correctionImage != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const ValueKey('ocr-repair'),
+                        onPressed: busy
+                            ? null
+                            : () =>
+                                  _scanOcr(OcrSource.gallery, correction: true),
+                        icon: const Icon(Icons.crop_free),
+                        label: const Text('Sửa một chữ từ ảnh vừa quét'),
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 6,
@@ -711,6 +849,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                                     text.clear();
                                     lastSpeechDraft = null;
                                     voiceApplied = false;
+                                    correctionImage = null;
                                     ocrApplied = false;
                                     lastOcrDraft = null;
                                     error = null;
@@ -782,6 +921,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                                   text.selection = TextSelection.collapsed(
                                     offset: text.text.length,
                                   );
+                                  correctionImage = null;
                                   ocrApplied = false;
                                   lastOcrDraft = null;
                                   error = null;
@@ -911,6 +1051,13 @@ class _OcrDiagnosticsBar extends StatelessWidget {
               ),
           ],
         ),
+        if (draft.wasPostProcessed)
+          ExpansionTile(
+            key: PageStorageKey('ocr-source-${draft.draftId}'),
+            tilePadding: EdgeInsets.zero,
+            title: const Text('So với chữ nhận được'),
+            children: [SelectableText(draft.rawText)],
+          ),
         if (lowLines.isNotEmpty) ...[
           const SizedBox(height: 8),
           Container(

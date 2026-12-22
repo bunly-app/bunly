@@ -80,7 +80,11 @@ void main() {
     expect(repository.profile.dailyMinutes, 30);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tra cứu'));
+    await tester.tap(find.text('Học'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Kho ngữ pháp'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('N4 · 〜たことがある'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('N4 · 〜たことがある'));
     await tester.pumpAndSettle();

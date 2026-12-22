@@ -130,7 +130,7 @@ void main() {
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         0,
       );
-      await tester.tap(find.text('Tra cứu'));
+      await tester.tap(find.text('Học'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('grammar-search')),
@@ -149,7 +149,7 @@ void main() {
       expect(before, greaterThan(0));
       await tester.tap(find.text('Sổ học'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tra cứu'));
+      await tester.tap(find.text('Học'));
       await tester.pumpAndSettle();
       expect(position().pixels, before);
       expect(
@@ -181,7 +181,7 @@ void main() {
       );
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        1,
+        0,
       );
       await tester.enterText(
         find.byKey(const ValueKey('grammar-search')),
@@ -192,6 +192,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Không tìm thấy mẫu phù hợp.'), findsOneWidget);
       await tester.tap(find.text('Xóa tìm kiếm và bộ lọc'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Kho ngữ pháp'));
       await tester.pumpAndSettle();
       expect(find.text('N5 · 〜例文0'), findsOneWidget);
       expect(
@@ -359,7 +361,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tra cứu'));
+      await tester.tap(find.text('Học'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('grammar-search')),
@@ -373,7 +375,7 @@ void main() {
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         0,
       );
-      await tester.tap(find.text('Tra cứu'));
+      await tester.tap(find.text('Học'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -421,7 +423,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Đang tải cấu trúc từ kho dữ liệu…'), findsOneWidget);
       pending.complete(await WidgetGrammar().load());
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sổ học'));
@@ -487,7 +489,7 @@ void main() {
       auth.controller.add(auth.user);
       await tester.pump();
       await tester.pump();
-      await tester.tap(find.text('Tra cứu'));
+      await tester.tap(find.text('Học'));
       await tester.pump();
       expect(find.text('Đã nắm'), findsNothing);
       expect(find.text('Cần ôn'), findsNothing);
@@ -497,9 +499,13 @@ void main() {
         EnginePhase.sendSemanticsUpdate,
         const Duration(seconds: 5),
       );
+      await tester.ensureVisible(find.text('Kho ngữ pháp'));
+      await tester.pumpAndSettle();
       expect(find.text('N5 · 〜たい'), findsOneWidget);
       expect(find.text('Đã nắm'), findsNothing);
       expect(find.text('Cần ôn'), findsNothing);
+      await tester.ensureVisible(find.text('N5 · 〜たい'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('N5 · 〜たい'));
       await tester.pumpAndSettle();
       expect(find.text('Mới'), findsWidgets);
@@ -544,7 +550,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        for (final tab in ['Tra cứu', 'Sổ học', 'Tiến độ', 'Hôm nay']) {
+        for (final tab in ['Học', 'Sổ học', 'Tiến độ']) {
           await tester.tap(
             find.descendant(
               of: find.byType(NavigationBar),

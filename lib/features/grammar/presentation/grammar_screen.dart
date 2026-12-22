@@ -7,9 +7,13 @@ import '../../analysis/presentation/sentence_review_screen.dart';
 import '../../learning/presentation/learning_widgets.dart';
 import '../../ocr/domain/speech_draft.dart';
 import '../domain/grammar_catalog.dart';
+import 'recall_screen.dart';
+import '../../learning/presentation/today_screen.dart';
+import '../../practice/domain/tutor_units.dart';
 
 class GrammarScreen extends ConsumerStatefulWidget {
-  const GrammarScreen({super.key, this.scrollController});
+  const GrammarScreen({super.key, this.scrollController, this.searchFocus});
+  final FocusNode? searchFocus;
 
   final ScrollController? scrollController;
 
@@ -20,6 +24,7 @@ class GrammarScreen extends ConsumerStatefulWidget {
 class _GrammarScreenState extends ConsumerState<GrammarScreen> {
   late final TextEditingController query;
   bool savedOnly = false;
+  bool tutorOnly = false;
   bool manualRefreshing = false;
 
   @override
@@ -75,7 +80,20 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
   @override
   Widget build(BuildContext context) {
     final filter = ref.watch(grammarFilterProvider);
-    final results = ref.watch(filteredGrammarProvider);
+    final tutorReady = ref.watch(tutorLessonProvider) != null;
+    final results = ref
+        .watch(filteredGrammarProvider)
+        .whenData(
+          (items) => tutorOnly
+              ? items.where((p) => findTutor(p.id, p.pattern) != null).toList()
+              : items,
+        );
+    final searching =
+        savedOnly ||
+        tutorOnly ||
+        filter.query.trim().isNotEmpty ||
+        filter.level != null ||
+        filter.category != null;
     final summary = ref.watch(learningSummaryProvider);
     final catalog = ref.watch(catalogProvider);
     final colors = Theme.of(context).colorScheme;
@@ -192,22 +210,13 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  LearningHeading(
-                    'Kho ngữ pháp',
-                    trailing: points == null
-                        ? null
-                        : Text(
-                            '${points.length} mẫu',
-                            style: Theme.of(context).textTheme.labelLarge
-                                ?.copyWith(color: colors.primary),
-                          ),
-                  ),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: TextField(
                           key: const ValueKey('grammar-search'),
+                          focusNode: widget.searchFocus,
                           controller: query,
                           decoration: InputDecoration(
                             labelText: 'Tìm mẫu hoặc nghĩa',
@@ -291,6 +300,24 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  if (!searching &&
+                      widget.searchFocus != null &&
+                      points != null) ...[
+                    TodayScreen(
+                      onBrowse: () => widget.searchFocus!.requestFocus(),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  LearningHeading(
+                    'Kho ngữ pháp',
+                    trailing: points == null
+                        ? null
+                        : Text(
+                            '${points.length} mẫu',
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(color: colors.primary),
+                          ),
+                  ),
                   levelFilter(),
                   Wrap(
                     spacing: 12,
@@ -298,6 +325,30 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       categoryFilter(),
+                      if (tutorReady &&
+                          (points?.any(
+                                (p) => findTutor(p.id, p.pattern) != null,
+                              ) ??
+                              false))
+                        FilterChip(
+                          label: const Text('Có gia sư'),
+                          selected: tutorOnly,
+                          onSelected: (value) =>
+                              setState(() => tutorOnly = value),
+                        ),
+                      if (results.asData case final data?)
+                        RecallButton(
+                          data.value
+                              .where(
+                                (point) =>
+                                    !savedOnly ||
+                                    (summary.asData?.value.saved.contains(
+                                          point.id,
+                                        ) ??
+                                        false),
+                              )
+                              .toList(),
+                        ),
                       FilterChip(
                         avatar: Icon(
                           savedOnly ? Icons.bookmark : Icons.bookmark_border,
@@ -441,6 +492,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                     : allPoints;
                 if (visiblePoints.isEmpty) {
                   final filtered =
+                      tutorOnly ||
                       savedOnly ||
                       filter.level != null ||
                       filter.category != null ||
@@ -458,7 +510,10 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                                 FocusScope.of(context).unfocus();
                                 ref.read(grammarFilterProvider.notifier).state =
                                     (query: '', level: null, category: null);
-                                setState(() => savedOnly = false);
+                                setState(() {
+                                  savedOnly = false;
+                                  tutorOnly = false;
+                                });
                               },
                               child: const Text('Xóa tìm kiếm và bộ lọc'),
                             ),
@@ -596,8 +651,8 @@ class _GrammarListSkeleton extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
           children: [
             Icon(Icons.cloud_sync_outlined, size: 16, color: colors.secondary),
             const SizedBox(width: 8),

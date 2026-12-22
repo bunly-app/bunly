@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/bunly_theme.dart';
 import '../../../app/providers.dart';
 import '../../grammar/domain/grammar_point.dart';
+import '../../grammar/presentation/recall_screen.dart';
 import '../../practice/presentation/practice_screen.dart';
 import '../data/local_learning_repository.dart';
 import '../domain/note.dart';
@@ -160,7 +161,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
             return LearningListPage(
               storageKey: 'notebook-saved',
               controller: widget.scrollController,
-              header: header,
+              header: [...header, RecallButton(saved)],
               itemCount: saved.length,
               itemBuilder: (context, index) {
                 final point = saved[index];

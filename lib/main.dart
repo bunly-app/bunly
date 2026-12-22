@@ -1,5 +1,8 @@
+import 'features/practice/domain/tutor.dart';
+import 'features/practice/data/local_tutor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,6 +14,11 @@ import 'features/settings/data/local_app_settings_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Montserrat',
+    ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  });
   try {
     final config = AppConfig.fromEnvironment();
     if (config.connected &&
@@ -28,6 +36,24 @@ Future<void> main() async {
       ProviderScope(
         overrides: [
           configProvider.overrideWithValue(config),
+          tutorLessonProvider.overrideWith((ref) {
+            // Keep unreviewed lessons in debug and explicit preview builds.
+            if (!kDebugMode &&
+                !const bool.fromEnvironment('BUNLY_TUTOR_PREVIEW')) {
+              return null;
+            }
+            final owner = ref.watch(
+              userProvider.select((user) => user.valueOrNull?.id),
+            );
+            if (owner == null) return null;
+            return TutorLesson(
+              LocalTutorStore(
+                ref.watch(databaseProvider),
+                config.namespace,
+                owner,
+              ),
+            );
+          }),
           sceneStoreProvider.overrideWith((ref) {
             final user = ref.watch(userProvider).valueOrNull;
             return user == null

@@ -45,7 +45,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tra cứu'));
+      await tester.tap(find.text('Học'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Quét / nhập câu tiếng Nhật'));
       await tester.pumpAndSettle();
@@ -98,10 +98,7 @@ void main() {
         '別の文です。',
       );
       await confirm();
-      expect(
-        find.text('Chưa có ví dụ trùng trong kho hiện tại.'),
-        findsOneWidget,
-      );
+      expect(find.text('Chưa tìm thấy mẫu trong câu này.'), findsOneWidget);
       expect(find.text('Lưu câu làm ghi chú'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await closeLearning(learning);
