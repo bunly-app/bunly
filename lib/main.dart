@@ -11,6 +11,8 @@ import 'app/config.dart';
 import 'app/providers.dart';
 import 'features/practice/data/local_scene.dart';
 import 'features/settings/data/local_app_settings_repository.dart';
+import 'features/settings/data/local_companion_store.dart';
+import 'features/settings/domain/companion.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,6 +38,19 @@ Future<void> main() async {
       ProviderScope(
         overrides: [
           configProvider.overrideWithValue(config),
+          customizeCompanionProvider.overrideWith((ref) {
+            final owner = ref.watch(
+              userProvider.select((s) => s.asData?.value?.id),
+            );
+            if (owner == null) return null;
+            return CustomizeCompanion(
+              LocalCompanionStore(
+                ref.watch(databaseProvider),
+                config.namespace,
+                owner,
+              ),
+            );
+          }),
           tutorLessonProvider.overrideWith((ref) {
             // Keep unreviewed lessons in debug and explicit preview builds.
             if (!kDebugMode &&

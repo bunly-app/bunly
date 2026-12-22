@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../domain/ink_trip.dart';
 import 'fuji_painter.dart';
+import 'frog_coach.dart';
 import 'dialogue_screen.dart';
 import '../../grammar/presentation/listen_button.dart';
 
@@ -26,6 +27,7 @@ class _InkTripState extends ConsumerState<InkTripScreen>
   bool trace = false, solved = false, assisted = false;
   int independent = 0;
   String? warning;
+  bool unreadable = false;
   int? pointer;
   final scroll = ScrollController();
 
@@ -49,6 +51,7 @@ class _InkTripState extends ConsumerState<InkTripScreen>
     if (picked != stop) {
       setState(() {
         assisted = true;
+        unreadable = picked == null;
         warning = picked == null
             ? 'Chưa nhận ra nét. Thử viết lớn hơn hoặc bật mẫu.'
             : stop.correction(picked);
@@ -213,13 +216,16 @@ class _InkTripState extends ConsumerState<InkTripScreen>
                 ),
                 const SizedBox(height: 14),
                 if (!solved) ...[
-                  Text(
-                    'Viết vào ô hoặc chọn trợ từ',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: c.onSurfaceVariant,
+                  if (warning == null)
+                    const FrogCoach('Viết vào ô hoặc chọn trợ từ')
+                  else
+                    FrogCoach(
+                      unreadable
+                          ? 'Mình thử lại nét này nhé!'
+                          : 'Cùng xem lại trợ từ nhé!',
+                      detail: warning,
+                      tone: unreadable ? CoachTone.hint : CoachTone.retry,
                     ),
-                  ),
                   const SizedBox(height: 12),
                   LayoutBuilder(
                     builder: (_, constraints) {
@@ -307,18 +313,6 @@ class _InkTripState extends ConsumerState<InkTripScreen>
                       ),
                     ],
                   ),
-                  if (warning != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          warning!,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: c.error),
-                        ),
-                      ),
-                    ),
                   FilledButton.icon(
                     onPressed: ink.isEmpty || pointer != null
                         ? null
@@ -327,6 +321,15 @@ class _InkTripState extends ConsumerState<InkTripScreen>
                     label: const Text('Kiểm tra nét viết'),
                   ),
                 ] else ...[
+                  FrogCoach(
+                    done
+                        ? 'Qua cả ba chặng rồi! Đập tay nào!'
+                        : assisted
+                        ? 'Đúng rồi! Mình cùng đi tiếp nhé!'
+                        : 'Đúng ngay lần đầu! Giỏi lắm!',
+                    tone: CoachTone.finish,
+                    key: ValueKey(stop),
+                  ),
                   ListenButton(stop.sentence, expanded: true),
                   Semantics(
                     liveRegion: true,

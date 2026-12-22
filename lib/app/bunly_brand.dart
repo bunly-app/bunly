@@ -64,7 +64,7 @@ class BunlyLogoMark extends StatelessWidget {
   }
 }
 
-/// The same lockup appears at launch, on account screens and on all four tabs.
+/// The same lockup appears at launch, on account screens and across the learning tabs.
 class BunlyWordmark extends StatelessWidget {
   const BunlyWordmark({super.key});
   @override
@@ -77,20 +77,26 @@ class BunlyWordmark extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const BunlyLogoMark(size: 34),
-          const SizedBox(width: 10),
           Flexible(
             child: Text(
               'Bunly',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontSize: 23,
-                letterSpacing: -0.65,
+                fontSize: 27,
+                letterSpacing: -1.2,
                 height: 1.18,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w900,
                 color: colors.primary,
               ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 14),
+            child: Icon(
+              Icons.auto_awesome_rounded,
+              size: 19,
+              color: Color(0xfff6b728),
             ),
           ),
         ],

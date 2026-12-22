@@ -22,6 +22,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   final searchFocus = FocusNode();
   void browse() {
     select(0);
+    ref.read(grammarBrowseProvider.notifier).state = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || selected != 0) return;
       if (_tabControllers.first.hasClients) _tabControllers.first.jumpTo(0);
@@ -84,7 +85,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: colors.surfaceContainerHigh,
+                  color: colors.secondaryContainer,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -113,6 +114,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       index: selected,
                       children: [
                         GrammarScreen(
+                          active: selected == 0,
                           scrollController: _tabControllers[0],
                           searchFocus: searchFocus,
                         ),
@@ -135,19 +137,19 @@ class _AppShellState extends ConsumerState<AppShell> {
           onDestinationSelected: select,
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.school_outlined),
-              selectedIcon: Icon(Icons.school),
+              icon: Icon(Icons.menu_book_outlined),
+              selectedIcon: Icon(Icons.menu_book_rounded),
               label: 'Học',
             ),
 
             NavigationDestination(
-              icon: Icon(Icons.auto_stories_outlined),
-              selectedIcon: Icon(Icons.auto_stories),
+              icon: Icon(Icons.bookmarks_outlined),
+              selectedIcon: Icon(Icons.bookmarks_rounded),
               label: 'Sổ học',
             ),
             NavigationDestination(
-              icon: Icon(Icons.insights_outlined),
-              selectedIcon: Icon(Icons.insights),
+              icon: Icon(Icons.bar_chart_outlined),
+              selectedIcon: Icon(Icons.bar_chart_rounded),
               label: 'Tiến độ',
             ),
           ],

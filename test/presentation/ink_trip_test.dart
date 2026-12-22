@@ -118,6 +118,7 @@ void main() {
         await t.pump();
       }
       await press(t, find.text('Kiểm tra nét viết'));
+      expect(find.byKey(ValueKey(stop)), findsOneWidget);
       expect(find.text(stop.explanation), findsOneWidget);
       if (stop != TripStop.photo) await press(t, find.text('Chặng tiếp theo'));
     }
@@ -129,6 +130,7 @@ void main() {
   testWidgets('large text, reduced motion, corrections and hints', (t) async {
     await open(t, scale: 2, reduced: true);
     await press(t, find.text('で'));
+    expect(find.text('Cùng xem lại trợ từ nhé!'), findsOneWidget);
     expect(find.textContaining('Phú Sĩ là điểm đến'), findsOneWidget);
     await press(t, find.text('へ'));
     expect(find.text('Xem lại chuyển động'), findsNothing);

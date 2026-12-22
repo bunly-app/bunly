@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
-import '../../practice/domain/tutor.dart';
+import '../domain/journey.dart';
 import '../../practice/domain/tutor_units.dart';
 import '../../practice/presentation/tutor_screen.dart';
 import '../../practice/presentation/dialogue_screen.dart';
@@ -14,6 +14,7 @@ import '../../practice/presentation/ink_trip_screen.dart';
 import '../../practice/presentation/practice_screen.dart';
 import '../domain/personal_repository.dart';
 import 'learning_widgets.dart';
+import '../../settings/presentation/companion_screen.dart';
 
 class TodayScreen extends ConsumerWidget {
   const TodayScreen({super.key, required this.onBrowse});
@@ -29,9 +30,6 @@ class TodayScreen extends ConsumerWidget {
     final questionsAsync = ref.watch(cachedQuestionsProvider);
     final attemptsAsync = ref.watch(practiceAttemptsProvider);
 
-    final progress =
-        ref.watch(tutorProgressProvider).valueOrNull ??
-        const <String, TutorCheckpoint>{};
     final tutorReady = ref.watch(tutorLessonProvider) != null;
     final checkpoint = ref.watch(checkpointProvider);
     final states = [
@@ -181,15 +179,15 @@ class TodayScreen extends ConsumerWidget {
           );
         }
 
-        final options = tutorUnits.where(
-          (u) =>
-              catalog[u.id]?.pattern == u.pattern &&
-              progress[u.id]?.stage != TutorStage.complete,
-        );
-        final pick =
-            options.where((u) => progress[u.id] != null).firstOrNull ??
-            options.where((u) => u.level == level).firstOrNull;
-        final stage = progress[pick?.id]?.stage;
+        final chapters = tutorReady
+            ? ref.watch(journeyProvider(level)).valueOrNull
+            : null;
+        final chapter = chapters == null || chapters.isEmpty
+            ? null
+            : chapters[journeyPosition(chapters)];
+        final next = chapter == null || chapter.done ? null : chapter.next;
+        final pick = next?.point;
+        final stage = next?.tutorStage;
         final suggest =
             tutorReady &&
             pick != null &&
@@ -201,83 +199,140 @@ class TodayScreen extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 10),
-            if (suggest) ...[
-              Text(
-                '${pick.level}   /   ${pick.pattern}',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                stage == null ? pick.meaning : pick.prompt(stage).question,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TutorArt(
-                place: pick.prompt(stage ?? TutorStage.weekend).place,
-                compact: true,
-              ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                key: const ValueKey('daily-start'),
-                onPressed: () => stage == null
-                    ? openGrammar(context, catalog[pick.id]!)
-                    : open(TutorScreen(id: pick.id)),
-                icon: const Icon(Icons.arrow_forward),
-                iconAlignment: IconAlignment.end,
-                label: Text(stage == null ? 'Học ${pick.pattern}' : 'Học tiếp'),
-              ),
-            ] else ...[
-              Text(
-                'Hôm nay · ${first?.level ?? (resume != null ? 'N5' : level)}',
-                key: const ValueKey('daily-lesson'),
-                style: Theme.of(
-                  context,
-                ).textTheme.labelLarge?.copyWith(color: colors.primary),
-              ),
-              Text(
-                finished ? 'Đã ôn 2 câu xin phép' : title,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 6),
-              if (finished) ...[
-                Text(
-                  '写真を撮ってもいいですか。',
-                  locale: const Locale('ja'),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const Text('Tôi chụp ảnh được không?'),
-                if (nextReview != null && nextReview.isAfter(now)) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    'Ôn lại 〜てもいい vào ${nextReview.day}/${nextReview.month}/${nextReview.year}.',
+            const SizedBox(height: 6),
+            Material(
+              clipBehavior: Clip.antiAlias,
+              borderRadius: BorderRadius.circular(24),
+              color: colors.secondaryContainer,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FujiBanner(height: suggest ? 152 : 100),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (suggest) ...[
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 12,
+                            runSpacing: 4,
+                            children: [
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceContainerLowest,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 6,
+                                    horizontal: 12,
+                                  ),
+                                  child: Text(
+                                    '${pick.level} · ${stage == null ? "Bài hôm nay" : "Đang học"}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          color: colors.primary,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                pick.pattern,
+                                locale: const Locale('ja'),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium
+                                    ?.copyWith(
+                                      color: colors.onSecondaryContainer,
+                                    ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            stage == null
+                                ? pick.meaning
+                                : tutorById[pick.id]!.prompt(stage).question,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(color: colors.onSecondaryContainer),
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            key: const ValueKey('daily-start'),
+                            onPressed: () => stage == null
+                                ? openGrammar(context, pick)
+                                : open(TutorScreen(id: pick.id)),
+                            icon: const Icon(Icons.arrow_forward),
+                            iconAlignment: IconAlignment.end,
+                            label: Text(
+                              stage == null
+                                  ? 'Học ${pick.pattern}'
+                                  : 'Học tiếp',
+                            ),
+                          ),
+                        ] else ...[
+                          Text(
+                            'Hôm nay · ${first?.level ?? (resume != null ? 'N5' : level)}',
+                            key: const ValueKey('daily-lesson'),
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(color: colors.primary),
+                          ),
+                          Text(
+                            finished ? 'Đã ôn 2 câu xin phép' : title,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 6),
+                          if (finished) ...[
+                            Text(
+                              '写真を撮ってもいいですか。',
+                              locale: const Locale('ja'),
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const Text('Tôi chụp ảnh được không?'),
+                            if (nextReview != null &&
+                                nextReview.isAfter(now)) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                'Ôn lại 〜てもいい vào ${nextReview.day}/${nextReview.month}/${nextReview.year}.',
+                              ),
+                            ],
+                          ] else
+                            Text(
+                              detail,
+                              style: Theme.of(context).textTheme.bodyLarge,
+                            ),
+                          const SizedBox(height: 12),
+                          if (finished)
+                            OutlinedButton.icon(
+                              key: const ValueKey('daily-start'),
+                              onPressed: openScene,
+                              icon: const Icon(Icons.replay_rounded),
+                              label: const Text('Luyện lại hội thoại'),
+                            )
+                          else
+                            FilledButton.icon(
+                              key: const ValueKey('daily-start'),
+                              onPressed: start,
+                              icon: Icon(
+                                lesson.action == DailyAction.browse
+                                    ? Icons.search_rounded
+                                    : Icons.arrow_forward_rounded,
+                              ),
+                              iconAlignment: IconAlignment.end,
+                              label: Text(cta),
+                            ),
+                        ],
+                      ],
+                    ),
                   ),
                 ],
-              ] else
-                Text(detail, style: Theme.of(context).textTheme.bodyLarge),
-              const SizedBox(height: 20),
-              if (finished)
-                OutlinedButton.icon(
-                  key: const ValueKey('daily-start'),
-                  onPressed: openScene,
-                  icon: const Icon(Icons.replay_rounded),
-                  label: const Text('Luyện lại hội thoại'),
-                )
-              else
-                FilledButton.icon(
-                  key: const ValueKey('daily-start'),
-                  onPressed: start,
-                  icon: Icon(
-                    lesson.action == DailyAction.browse
-                        ? Icons.search_rounded
-                        : Icons.arrow_forward_rounded,
-                  ),
-                  iconAlignment: IconAlignment.end,
-                  label: Text(cta),
-                ),
-            ],
+              ),
+            ),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
@@ -299,7 +354,22 @@ class TodayScreen extends ConsumerWidget {
                               'Tùy chỉnh bài luyện',
                             ].indexed)
                               ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: colors.secondaryContainer,
+                                  child: Icon(
+                                    const [
+                                      Icons.museum_outlined,
+                                      Icons.forum_outlined,
+                                      Icons.draw_outlined,
+                                      Icons.tune_rounded,
+                                    ][i],
+                                    color: colors.primary,
+                                  ),
+                                ),
                                 title: Text(name),
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                ),
                                 onTap: () => Navigator.pop(sheet, i),
                               ),
                           ],

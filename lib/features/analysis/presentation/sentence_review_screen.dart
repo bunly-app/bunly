@@ -895,39 +895,42 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
                     const Text('Kho hiện tại chưa có câu ví dụ.')
                   else
                     for (final sample in samples.take(3))
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        decoration: BoxDecoration(
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Material(
                           color: colors.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: ListTile(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                          clipBehavior: Clip.antiAlias,
+                          child: ListTile(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            title: Text(
+                              sample,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            trailing: Icon(
+                              Icons.north_west,
+                              size: 18,
+                              color: colors.primary,
+                            ),
+                            onTap: busy
+                                ? null
+                                : () => setState(() {
+                                    text.text = sample;
+                                    text.selection = TextSelection.collapsed(
+                                      offset: text.text.length,
+                                    );
+                                    correctionImage = null;
+                                    ocrApplied = false;
+                                    lastOcrDraft = null;
+                                    error = null;
+                                    ocrWarning = null;
+                                    pendingProcessing = false;
+                                  }),
                           ),
-                          title: Text(
-                            sample,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          trailing: Icon(
-                            Icons.north_west,
-                            size: 18,
-                            color: colors.primary,
-                          ),
-                          onTap: busy
-                              ? null
-                              : () => setState(() {
-                                  text.text = sample;
-                                  text.selection = TextSelection.collapsed(
-                                    offset: text.text.length,
-                                  );
-                                  correctionImage = null;
-                                  ocrApplied = false;
-                                  lastOcrDraft = null;
-                                  error = null;
-                                  ocrWarning = null;
-                                  pendingProcessing = false;
-                                }),
                         ),
                       ),
                 ],
@@ -1052,11 +1055,14 @@ class _OcrDiagnosticsBar extends StatelessWidget {
           ],
         ),
         if (draft.wasPostProcessed)
-          ExpansionTile(
-            key: PageStorageKey('ocr-source-${draft.draftId}'),
-            tilePadding: EdgeInsets.zero,
-            title: const Text('So với chữ nhận được'),
-            children: [SelectableText(draft.rawText)],
+          Material(
+            type: MaterialType.transparency,
+            child: ExpansionTile(
+              key: PageStorageKey('ocr-source-${draft.draftId}'),
+              tilePadding: EdgeInsets.zero,
+              title: const Text('So với chữ nhận được'),
+              children: [SelectableText(draft.rawText)],
+            ),
           ),
         if (lowLines.isNotEmpty) ...[
           const SizedBox(height: 8),

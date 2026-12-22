@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'frog_coach.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -1140,6 +1141,7 @@ class _CuratedPracticeSessionScreenState
         title: Text(
           '${question.type == PracticeBankType.mcq ? 'Trắc nghiệm' : 'Điền khuyết'} · ${_index + 1}/${widget.questions.length}',
         ),
+        actions: !showingFeedback ? const [CoachAvatar()] : null,
       ),
       bottomNavigationBar: showingFeedback
           ? _ReviewActions(
@@ -1322,6 +1324,7 @@ class _CuratedPracticeSessionScreenState
                 _AnswerFeedback(
                   answer: qState.lastAnswerText,
                   correct: qState.lastWasCorrect,
+                  retried: qState.retryCount > 0,
                   expected: _expectedAnswer(question),
                   explanation: question.explanationVi,
                   keepSchedule: true,
@@ -1431,6 +1434,11 @@ class _CuratedPracticeSessionScreenState
           child: LearningPage(
             storageKey: 'curated-practice-summary',
             children: [
+              _SessionCoach(
+                answered: independentAnswered,
+                wrong: wrong,
+                skipped: skipped,
+              ),
               Row(
                 children: [
                   Container(
@@ -1681,11 +1689,10 @@ class _PracticeModeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-      ),
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         leading: Container(
@@ -1757,6 +1764,11 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
             child: LearningPage(
               storageKey: 'practice-summary',
               children: [
+                _SessionCoach(
+                  answered: session.answered,
+                  wrong: wrong,
+                  skipped: session.skipped,
+                ),
                 Row(
                   children: [
                     Container(
@@ -1987,6 +1999,7 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
         title: Text(
           '${question.kind == PracticeKind.choice ? 'Trắc nghiệm' : 'Điền khuyết'} · ${index + 1}/${session.questions.length}',
         ),
+        actions: response == null ? const [CoachAvatar()] : null,
       ),
       bottomNavigationBar: response == null
           ? null
@@ -2364,6 +2377,33 @@ class _ReviewActions extends StatelessWidget {
   }
 }
 
+class _SessionCoach extends StatelessWidget {
+  const _SessionCoach({
+    required this.answered,
+    required this.wrong,
+    required this.skipped,
+  });
+  final int answered, wrong, skipped;
+
+  @override
+  Widget build(BuildContext context) {
+    if (answered == 0) {
+      return const FrogCoach(
+        'Khi sẵn sàng, mình cùng thử một câu nhé!',
+        tone: CoachTone.hint,
+      );
+    }
+    return FrogCoach(
+      wrong > 0
+          ? 'Xong một lượt rồi! Mình cùng xem lại những câu dễ nhầm nhé.'
+          : skipped > 0
+          ? 'Làm tốt lắm! Mình còn vài câu để thử sau nhé.'
+          : 'Trọn vẹn cả lượt! Bạn làm tốt lắm!',
+      tone: CoachTone.finish,
+    );
+  }
+}
+
 class _AnswerFeedback extends StatelessWidget {
   const _AnswerFeedback({
     required this.answer,
@@ -2371,9 +2411,10 @@ class _AnswerFeedback extends StatelessWidget {
     required this.expected,
     required this.explanation,
     this.keepSchedule = false,
+    this.retried = false,
   });
   final String? answer;
-  final bool correct, keepSchedule;
+  final bool correct, keepSchedule, retried;
   final String expected, explanation;
 
   @override
@@ -2409,28 +2450,20 @@ class _AnswerFeedback extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    skipped
-                        ? Icons.skip_next_outlined
-                        : correct
-                        ? Icons.check_circle_outline
-                        : Icons.lightbulb_outline,
-                    color: foreground,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: foreground,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
+              FrogCoach(
+                title,
+                tone: skipped
+                    ? CoachTone.hint
+                    : correct
+                    ? CoachTone.correct
+                    : CoachTone.retry,
+                detail: skipped
+                    ? 'Mình xem đáp án rồi thử lại sau nhé.'
+                    : correct
+                    ? (retried
+                          ? 'Bạn sửa đúng rồi, giỏi lắm!'
+                          : 'Bạn làm đúng rồi! Cứ thế nhé!')
+                    : 'Không sao đâu. Mình xem lại cách dùng bên dưới nhé!',
               ),
               if (!correct && !skipped) ...[
                 const SizedBox(height: 10),

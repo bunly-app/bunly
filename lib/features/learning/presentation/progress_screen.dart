@@ -14,6 +14,7 @@ import '../domain/learning_overview.dart';
 import '../../practice/presentation/practice_screen.dart';
 import 'learning_widgets.dart';
 import 'profile_screen.dart';
+import 'journey_screen.dart';
 
 class ProgressScreen extends ConsumerStatefulWidget {
   const ProgressScreen({super.key, this.scrollController});
@@ -106,6 +107,11 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                 label: Text('${user.dailyMinutes} phút/ngày'),
               ),
             ),
+            if (ref.watch(tutorLessonProvider) != null)
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: JourneyButton(),
+              ),
             if (ref.watch(tutorProgressProvider).valueOrNull
                 case final progress?)
               if (progress.isNotEmpty)
@@ -136,6 +142,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                   ],
                 ),
             LearningSection(
+              color: colors.secondaryContainer,
               children: [
                 Text(
                   'Tự đánh giá',

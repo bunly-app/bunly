@@ -83,7 +83,7 @@ class LearningSection extends StatelessWidget {
     return Card(
       color: color ?? colors.surfaceContainerLowest,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(22),
         side: BorderSide(color: sideColor, width: borderWidth),
       ),
       child: Padding(

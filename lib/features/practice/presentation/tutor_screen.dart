@@ -8,12 +8,18 @@ import '../domain/tutor.dart';
 import '../domain/tutor_units.dart';
 import 'ink_pad.dart';
 import 'tutor_art.dart';
+import 'frog_coach.dart';
 
 export 'tutor_art.dart' show TutorArt;
 
 class TutorIntro extends ConsumerStatefulWidget {
-  const TutorIntro({super.key, required this.unit});
+  const TutorIntro({
+    super.key,
+    required this.unit,
+    this.returnToJourney = false,
+  });
   final TutorUnit unit;
+  final bool returnToJourney;
   @override
   ConsumerState<TutorIntro> createState() => _TutorIntroState();
 }
@@ -44,7 +50,8 @@ class _TutorIntroState extends ConsumerState<TutorIntro> {
           child: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(unit.stem, style: theme.textTheme.headlineMedium),
+              if (unit.stem.isNotEmpty)
+                Text(unit.stem, style: theme.textTheme.headlineMedium),
               AnimatedSwitcher(
                 duration: MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
@@ -63,7 +70,7 @@ class _TutorIntroState extends ConsumerState<TutorIntro> {
             ],
           ),
         ),
-        Center(child: Text(wish ? unit.rule : 'Chạm để xem cách đổi đuôi')),
+        Center(child: Text(wish ? unit.rule : 'Chạm để xem cách dùng mẫu này')),
         const SizedBox(height: 14),
         Row(
           children: [
@@ -77,15 +84,22 @@ class _TutorIntroState extends ConsumerState<TutorIntro> {
         const SizedBox(height: 16),
         FilledButton.icon(
           key: const ValueKey('tutor-start'),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => TutorScreen(
-                id: unit.id,
-                replay: stage == TutorStage.complete,
+          onPressed: () async {
+            final completed = await Navigator.push(
+              context,
+              MaterialPageRoute<bool>(
+                builder: (_) => TutorScreen(
+                  id: unit.id,
+                  replay: stage == TutorStage.complete,
+                ),
               ),
-            ),
-          ),
+            );
+            if (completed == true &&
+                context.mounted &&
+                widget.returnToJourney) {
+              Navigator.pop(context);
+            }
+          },
           icon: const Icon(Icons.arrow_forward),
           iconAlignment: IconAlignment.end,
           label: Text(
@@ -129,7 +143,14 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
       assisted = false,
       repeat = false;
   TutorStage? current;
-  String? message;
+  String? _message;
+  CoachTone tone = CoachTone.hint;
+  String? get message => _message;
+  set message(String? value) {
+    _message = value;
+    tone = CoachTone.hint;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -269,7 +290,11 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
   }
 
   // Commit help before revealing it. Closing the route cannot reset a hint.
-  Future<void> help(TutorStage stage, String hint) async {
+  Future<void> help(
+    TutorStage stage,
+    String hint, {
+    bool correction = false,
+  }) async {
     if (busy || listening || checkingAccess) return;
     setState(() => busy = true);
     try {
@@ -282,6 +307,7 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
         current = stage;
         assisted = true;
         message = hint;
+        if (correction) tone = CoachTone.retry;
       });
     } catch (_) {
       if (mounted) {
@@ -304,15 +330,19 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
         unit.id == taiId
             ? 'Bỏ ます trước khi thêm たい. Ví dụ, 見ます → 見たいです。'
             : unit.rule,
+        correction: true,
       );
       return;
     }
     if (result != TutorResult.correct) {
-      setState(
-        () => message = result == TutorResult.different
+      setState(() {
+        message = result == TutorResult.different
             ? 'Đúng mẫu ${unit.pattern}. Hãy thử trả lời đúng tình huống trên.'
-            : result.message,
-      );
+            : result.message;
+        if (result != TutorResult.unknown && result != TutorResult.clarify) {
+          tone = CoachTone.retry;
+        }
+      });
       return;
     }
     FocusScope.of(context).unfocus();
@@ -330,6 +360,7 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
         message = assisted
             ? 'Bạn đã sửa đúng. Thử một tình huống mới nhé.'
             : 'Đúng rồi! Thử dùng ${unit.pattern} ở tình huống khác.';
+        tone = CoachTone.correct;
         assisted = false;
         writing = false;
         ink.clear();
@@ -467,10 +498,11 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                     children: [
                       if (stage == TutorStage.complete) ...[
                         const SizedBox(height: 32),
-                        Icon(
-                          Icons.task_alt,
-                          size: 56,
-                          color: theme.colorScheme.primary,
+                        FrogCoach(
+                          repeat
+                              ? 'Bạn đã luyện lại trọn bài rồi!'
+                              : 'Xong bài rồi! Đập tay nào!',
+                          tone: CoachTone.finish,
                         ),
                         const SizedBox(height: 18),
                         Text(
@@ -480,7 +512,7 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                         ),
                         const SizedBox(height: 22),
                         FilledButton(
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: () => Navigator.pop(context, true),
                           child: const Text('Xong'),
                         ),
                         TextButton(
@@ -501,10 +533,13 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                           TutorArt(place: prompt.place),
                         ],
                         const SizedBox(height: 14),
-                        Text(
-                          prompt.question,
-                          style: theme.textTheme.titleLarge,
-                        ),
+                        if (message == null && !writing && !keyboard)
+                          FrogCoach(prompt.question)
+                        else
+                          Text(
+                            prompt.question,
+                            style: theme.textTheme.titleLarge,
+                          ),
                         if (stage == TutorStage.weekend && widget.id == taiId)
                           const Text('週末、何をしたいですか。'),
                         const SizedBox(height: 14),
@@ -615,14 +650,12 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                             }),
                           ),
                         if (message != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Text(
-                              message!,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: theme.colorScheme.primary,
-                              ),
-                            ),
+                          FrogCoach(
+                            tone == CoachTone.retry
+                                ? 'Cùng sửa một chút nhé!'
+                                : message!,
+                            tone: tone,
+                            detail: tone == CoachTone.retry ? message : null,
                           ),
                         if (!writing)
                           FilledButton(

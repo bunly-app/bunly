@@ -6,6 +6,7 @@ import '../../../app/providers.dart';
 import '../../grammar/presentation/listen_button.dart';
 import '../domain/dialogue.dart';
 import 'echo_sheet.dart';
+import 'frog_coach.dart';
 
 class DialogueEntry extends StatelessWidget {
   const DialogueEntry({super.key});
@@ -44,6 +45,7 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
   bool recording = false, showAnswer = false;
   bool autoPlay = false;
   String? message;
+  CoachTone? reaction;
   int session = 0;
   List<String> tiles = [];
   @override
@@ -55,6 +57,7 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
 
   void prepare() {
     message = null;
+    reaction = null;
     showAnswer = false;
     field.clear();
     tiles = [...?turn?.pieces]..shuffle();
@@ -102,10 +105,12 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
     setState(() {
       if (hint != null) {
         message = hint;
+        reaction = CoachTone.retry;
         retried.add(answers.length);
       } else {
         answers.add(input);
         prepare();
+        reaction = CoachTone.correct;
         if (scroll.hasClients) scroll.jumpTo(0);
       }
     });
@@ -118,6 +123,7 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
     setState(() {
       recording = true;
       message = null;
+      reaction = null;
     });
     final draft = field.value;
     final words = await mic(vi);
@@ -168,6 +174,7 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
       appBar: AppBar(
         title: const Text('Đối đáp Nhật · Việt'),
         actions: [
+          if (reaction == null && message == null) const CoachAvatar(),
           if (audio && ref.watch(samplePackProvider))
             IconButton(
               tooltip: autoPlay ? 'Tắt tự đọc câu mới' : 'Tự đọc câu mới',
@@ -210,6 +217,19 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 const SizedBox(height: 18),
+                if (line == null)
+                  const FrogCoach(
+                    'Bạn đã đi hết cuộc hội thoại rồi!',
+                    tone: CoachTone.finish,
+                  )
+                else if (reaction == CoachTone.correct)
+                  FrogCoach(
+                    retried.contains(answers.length - 1)
+                        ? 'Bạn sửa được rồi! Tiếp tục nhé!'
+                        : 'Đáp đúng rồi! Mình nói tiếp nhé!',
+                    key: ValueKey(answers.length),
+                    tone: CoachTone.correct,
+                  ),
                 if (answers.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -319,7 +339,12 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                       ),
                     ),
                     onChanged: (_) {
-                      if (message != null) setState(() => message = null);
+                      if (message != null || reaction != null) {
+                        setState(() {
+                          message = null;
+                          reaction = null;
+                        });
+                      }
                     },
                   ),
                   if (recording)
@@ -340,6 +365,7 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                               field.text += part;
                               tiles.remove(part);
                               message = null;
+                              reaction = null;
                             }),
                           ),
                       ],
@@ -362,17 +388,12 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                         ],
                       ),
                     if (message != null)
-                      Semantics(
-                        liveRegion: true,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Text(
-                            message!,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: colors.primary,
-                            ),
-                          ),
-                        ),
+                      FrogCoach(
+                        reaction == CoachTone.retry
+                            ? 'Thử một cách nói khác nhé!'
+                            : message!,
+                        detail: reaction == CoachTone.retry ? message : null,
+                        tone: reaction ?? CoachTone.hint,
                       ),
                     const SizedBox(height: 8),
                     FilledButton(

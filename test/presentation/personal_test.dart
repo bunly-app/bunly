@@ -65,6 +65,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Chào bạn!'), findsOneWidget);
     await tester.tap(find.byTooltip('Hồ sơ học tập'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), ' Hoàng ');
@@ -82,6 +83,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Học'));
     await tester.pumpAndSettle();
+    expect(find.text('Chào Hoàng!'), findsOneWidget);
+    expect(find.text('N5  ·  30 phút mỗi ngày'), findsOneWidget);
     await tester.ensureVisible(find.text('Kho ngữ pháp'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('N4 · 〜たことがある'));

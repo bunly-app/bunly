@@ -79,3 +79,24 @@ Lần chạy connected SDK đầu dùng cấu hình dành cho kịch bản đăn
 Lần chạy Android connected đầu dừng ở `HttpException` trong hàm `reachable()` của test khi cắt API; test mới bắt `SocketException` và timeout. Đã bắt thêm `HttpException`, chuẩn bị tài khoản thử mới rồi chạy lại toàn bộ và đạt. Email xác nhận được lấy từ Mailpit local, không dùng SMTP Cloud. Mô phỏng offline chỉ dừng gateway Supabase local, không thay thế kiểm thử tắt Wi-Fi/data thực tế. Bài test dùng Flutter test input và không kiểm chứng bàn phím thật. Sau mỗi lượt Android test, APK connected Cloud được cài lại trên điện thoại.
 
 Project Cloud phát triển `bunly-dev` (`jbyxiihjqveqooenofsr`) đã áp migration và seed, có 6 bảng RLS cùng 18 policy; kiểm tra Cloud riêng ghi ở `../development/SUPABASE-CLOUD.md`. Chưa dùng tài khoản thật để chạy trọn luồng signup/email/sync trên Cloud. Lời mời thành viên Supabase Dashboard chưa được gửi; chủ project sẽ mời sau.
+
+## Phụ lục sau M2 · Giao diện và trải nghiệm học phiên bản 2
+
+Nhánh `feat/ui-ux-ver2` được tạo từ `dev` tại `c020dab`. [Commit da1ca48](https://github.com/bunly-app/bunly/commit/da1ca481fd8b4d2b634bb592b0c82395410ee8ed) bổ sung các thay đổi dưới đây. Kết quả nghiệm thu M2 ngày 29/10/2026 được giữ nguyên.
+
+| Khu vực | Thay đổi và cách trải nghiệm |
+| --- | --- |
+| Màn Học | Dùng nền kem và màu xanh lá, làm mới biểu tượng của ba thẻ Học, Sổ học và Tiến độ. Mở Kho ngữ pháp ở đầu màn hình hoặc xem Hành trình của Cốm bên dưới phần học tiếp. |
+| Cá nhân hóa | Chạm vào Cốm để đổi tên và chọn một trong sáu kiểu, gồm cả lựa chọn không đội mũ. App lưu tùy chỉnh trên thiết bị theo từng người học. |
+| Bản đồ Phú Sĩ | Chọn N5 hoặc N4. Mỗi cấp có 5 chặng, mỗi chặng 9 bài. Chạm một chặng để Cốm nhảy đến đó. Trong bong bóng, chọn **Xem 9 bài** để tự chọn bài hoặc dùng nút học nhanh để mở bài được đề xuất. |
+| Luyện tập | Chọn **Đặt câu** để học cùng Cốm, **Luyện** để làm bài tập của mẫu đang chọn hoặc **Luyện cả chặng** để làm 18 câu. Cốm đổi biểu cảm theo câu trả lời và ăn mừng khi hoàn thành chặng. |
+| Gia sư | Bổ sung 80 bài cho đủ 90 mẫu. Mỗi mẫu có một tình huống hướng dẫn và ba tình huống vận dụng. Gia sư nhận các cách viết kana và kanji đã biên soạn. Sau khi xem gợi ý, người học cần tự trả lời tình huống khác để được ghi nhận. |
+
+### Kết quả kiểm tra trên bản demo Android
+
+- Flutter 3.35.7 kiểm tra định dạng 166 tệp, không cần sửa. `flutter analyze --no-pub` không phát hiện vấn đề.
+- 116/116 kiểm thử trong `tutor_units_test.dart`, `companion_journey_test.dart` và `tutor_screen_test.dart` đạt, gồm mở cả 90 bài ở cỡ chữ 200% trên màn hình 320 × 640.
+- Lần chạy toàn bộ song song đạt 274/275. Kiểm thử nhận diện ngữ pháp đo được 39 ms với yêu cầu dưới 30 ms. Chạy riêng `on_device_ai_test.dart` đạt 10/10, giữ nguyên ngưỡng.
+- Đã cài đè bản debug với `APP_MODE=demo` và `BUNLY_TUTOR_PREVIEW=true` trên máy ảo Android. Đã mở **N5 → Chặng 1 → Xem 9 bài → 〜は〜です → Đặt câu** và thấy Cốm đưa đề “Tôi là sinh viên.” Không nộp câu trả lời trên tài khoản demo.
+
+Giữ nguyên ID bài, cấu trúc dữ liệu và cách lưu tiến độ hiện có. Lượt kiểm tra này chưa xác minh đồng bộ Supabase. Nội dung gia sư vẫn ở chế độ thử nghiệm, chờ duyệt tiếng Nhật và chỉ chấm các cách diễn đạt đã hỗ trợ. Bản demo được kiểm tra chưa có gói ghi âm mẫu.
