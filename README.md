@@ -1,5 +1,7 @@
 # Bunly
 
+> **Android 0.5.0-preview.1** · [Trạng thái, demo 90 giây và hướng dẫn bàn giao](BUNLY-STATE.md) · [Tải APK thử nghiệm ARMv7](https://github.com/bunly-app/bunly/releases/tag/android-0.5.0-preview.1). Bản này lưu bài học trên máy. Các mô tả M2 và luồng đồng bộ bên dưới thuộc mốc trước.
+
 **Bunly** là dự án ứng dụng đa nền tảng giúp người Việt học và tra cứu ngữ pháp tiếng Nhật từ nội dung thực tế.
 
 Ý tưởng cốt lõi: người học chụp hoặc tải ảnh, hay dán một câu tiếng Nhật; ứng dụng nhận dạng văn bản, phân tích cấu trúc ngữ pháp, giải thích bằng tiếng Việt và hỗ trợ lưu lại để luyện tập, ôn tập.
