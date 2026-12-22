@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../grammar/domain/sample_audio.dart';
 import '../domain/echo.dart';
+import 'frog_coach.dart';
 
 class EchoButton extends StatelessWidget {
   const EchoButton(
@@ -171,6 +172,7 @@ class _EchoSheetState extends ConsumerState<EchoSheet>
           children: [
             Row(
               children: [
+                const CoachAvatar(),
                 Expanded(
                   child: Text(
                     'Luyện nói theo',

@@ -364,50 +364,49 @@ void main() {
       expect(memory.writes, 2);
     },
   );
-  testWidgets(
-    'All ten lessons at 200% on compact Android can open and return',
-    (t) async {
-      t.view.devicePixelRatio = 1;
-      t.view.physicalSize = const Size(320, 640);
-      addTearDown(t.view.resetPhysicalSize);
-      addTearDown(t.view.resetDevicePixelRatio);
-      for (final u in tutorUnits) {
-        await t.pumpWidget(
-          ProviderScope(
-            key: ValueKey(u.id),
-            overrides: [
-              tutorLessonProvider.overrideWithValue(TutorLesson(_Memory())),
-              tutorVoiceProvider.overrideWith((_) async => true),
-            ],
-            child: MaterialApp(
-              theme: ThemeData.dark(),
-              builder: (_, child) => MediaQuery(
-                data: const MediaQueryData(
-                  size: Size(320, 640),
-                  textScaler: TextScaler.linear(2),
-                  disableAnimations: true,
-                ),
-                child: child!,
+  testWidgets('All 90 lessons at 200% on compact Android can open and return', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(320, 640);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    for (final u in tutorUnits) {
+      await t.pumpWidget(
+        ProviderScope(
+          key: ValueKey(u.id),
+          overrides: [
+            tutorLessonProvider.overrideWithValue(TutorLesson(_Memory())),
+            tutorVoiceProvider.overrideWith((_) async => true),
+          ],
+          child: MaterialApp(
+            theme: ThemeData.dark(),
+            builder: (_, child) => MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 640),
+                textScaler: TextScaler.linear(2),
+                disableAnimations: true,
               ),
-              home: Scaffold(
-                body: SingleChildScrollView(child: TutorIntro(unit: u)),
-              ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: SingleChildScrollView(child: TutorIntro(unit: u)),
             ),
           ),
-        );
-        await t.pumpAndSettle();
-        final start = find.byKey(const ValueKey('tutor-start'));
-        await t.ensureVisible(start);
-        await t.tap(start);
-        await t.pumpAndSettle();
-        expect(find.byType(TutorScreen), findsOneWidget);
-        expect(t.takeException(), isNull, reason: u.pattern);
-        await t.pageBack();
-        await t.pumpAndSettle();
-        expect(start, findsOneWidget);
-      }
-    },
-  );
+        ),
+      );
+      await t.pumpAndSettle();
+      final start = find.byKey(const ValueKey('tutor-start'));
+      await t.ensureVisible(start);
+      await t.tap(start);
+      await t.pumpAndSettle();
+      expect(find.byType(TutorScreen), findsOneWidget);
+      expect(t.takeException(), isNull, reason: u.pattern);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(start, findsOneWidget);
+    }
+  });
 
   for (final abort in [false, true]) {
     testWidgets(

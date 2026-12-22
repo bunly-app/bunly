@@ -9,10 +9,17 @@ import '../../ocr/domain/speech_draft.dart';
 import '../domain/grammar_catalog.dart';
 import 'recall_screen.dart';
 import '../../learning/presentation/today_screen.dart';
+import '../../learning/presentation/journey_screen.dart';
 import '../../practice/domain/tutor_units.dart';
 
 class GrammarScreen extends ConsumerStatefulWidget {
-  const GrammarScreen({super.key, this.scrollController, this.searchFocus});
+  const GrammarScreen({
+    super.key,
+    this.scrollController,
+    this.searchFocus,
+    this.active = true,
+  });
+  final bool active;
   final FocusNode? searchFocus;
 
   final ScrollController? scrollController;
@@ -26,6 +33,33 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
   bool savedOnly = false;
   bool tutorOnly = false;
   bool manualRefreshing = false;
+
+  void _openCatalog() {
+    ref.read(grammarBrowseProvider.notifier).state = true;
+  }
+
+  void _returnToToday() {
+    ref.read(grammarBrowseProvider.notifier).state = false;
+    _clearFilters();
+  }
+
+  void _clearFilters() {
+    FocusScope.of(context).unfocus();
+    query.clear();
+    ref.read(grammarFilterProvider.notifier).state = (
+      query: '',
+      level: null,
+      category: null,
+    );
+    setState(() {
+      savedOnly = false;
+      tutorOnly = false;
+    });
+    final controller = widget.scrollController;
+    if (controller != null && controller.hasClients) {
+      controller.jumpTo(0);
+    }
+  }
 
   @override
   void initState() {
@@ -129,6 +163,19 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
     final points = catalog.hasValue && !catalog.hasError
         ? catalog.requireValue.points
         : null;
+    final hasJourney =
+        tutorReady &&
+        widget.searchFocus != null &&
+        (points?.any((p) => findTutor(p.id, p.pattern) != null) ?? false);
+    final browsing = ref.watch(grammarBrowseProvider);
+    final inCatalog = searching || (hasJourney && browsing);
+    final showJourney = hasJourney && !inCatalog;
+    ref.listen(grammarBrowseProvider, (previous, open) {
+      final controller = widget.scrollController;
+      if (open && controller != null && controller.hasClients) {
+        controller.jumpTo(0);
+      }
+    });
     final voiceAvailable = ref.watch(localSpeechAvailableProvider);
     final refreshing =
         manualRefreshing || (catalog.isLoading && catalog.hasValue);
@@ -197,7 +244,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
       ),
     );
 
-    return RefreshIndicator(
+    final page = RefreshIndicator(
       onRefresh: _refreshCatalog,
       child: CustomScrollView(
         controller: widget.scrollController,
@@ -205,11 +252,13 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (!inCatalog)
+                    _StudyGreeting(onBrowse: showJourney ? _openCatalog : null),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -217,6 +266,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                         child: TextField(
                           key: const ValueKey('grammar-search'),
                           focusNode: widget.searchFocus,
+                          onTap: showJourney ? _openCatalog : null,
                           controller: query,
                           decoration: InputDecoration(
                             labelText: 'Tìm mẫu hoặc nghĩa',
@@ -300,70 +350,87 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  if (!searching &&
+                  if (!inCatalog &&
                       widget.searchFocus != null &&
                       points != null) ...[
                     TodayScreen(
-                      onBrowse: () => widget.searchFocus!.requestFocus(),
+                      onBrowse: () {
+                        if (hasJourney) _openCatalog();
+                        widget.searchFocus!.requestFocus();
+                      },
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 4),
                   ],
-                  LearningHeading(
-                    'Kho ngữ pháp',
-                    trailing: points == null
-                        ? null
-                        : Text(
-                            '${points.length} mẫu',
-                            style: Theme.of(context).textTheme.labelLarge
-                                ?.copyWith(color: colors.primary),
-                          ),
-                  ),
-                  levelFilter(),
-                  Wrap(
-                    spacing: 12,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      categoryFilter(),
-                      if (tutorReady &&
-                          (points?.any(
-                                (p) => findTutor(p.id, p.pattern) != null,
-                              ) ??
-                              false))
-                        FilterChip(
-                          label: const Text('Có gia sư'),
-                          selected: tutorOnly,
-                          onSelected: (value) =>
-                              setState(() => tutorOnly = value),
+                  if (!showJourney) ...[
+                    LearningHeading(
+                      'Kho ngữ pháp',
+                      trailing: points == null
+                          ? null
+                          : Text(
+                              '${points.length} mẫu',
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(color: colors.primary),
+                            ),
+                    ),
+                    if (inCatalog)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          label: const Text('Về bài hôm nay'),
+                          onPressed: _returnToToday,
                         ),
-                      if (results.asData case final data?)
-                        RecallButton(
-                          data.value
-                              .where(
-                                (point) =>
-                                    !savedOnly ||
-                                    (summary.asData?.value.saved.contains(
-                                          point.id,
-                                        ) ??
-                                        false),
-                              )
-                              .toList(),
-                        ),
-                      FilterChip(
-                        avatar: Icon(
-                          savedOnly ? Icons.bookmark : Icons.bookmark_border,
-                          size: 16,
-                          color: savedOnly
-                              ? colors.onPrimary
-                              : colors.secondary,
-                        ),
-                        label: const Text('Chỉ mẫu đã lưu'),
-                        selected: savedOnly,
-                        onSelected: (value) =>
-                            setState(() => savedOnly = value),
                       ),
-                    ],
-                  ),
+                    levelFilter(),
+                    Wrap(
+                      spacing: 12,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        categoryFilter(),
+                        if (tutorReady &&
+                            points != null &&
+                            points.any(
+                              (p) => findTutor(p.id, p.pattern) != null,
+                            ) &&
+                            points.any(
+                              (p) => findTutor(p.id, p.pattern) == null,
+                            ))
+                          FilterChip(
+                            label: const Text('Có gia sư'),
+                            selected: tutorOnly,
+                            onSelected: (value) =>
+                                setState(() => tutorOnly = value),
+                          ),
+                        if (results.asData case final data?)
+                          RecallButton(
+                            data.value
+                                .where(
+                                  (point) =>
+                                      !savedOnly ||
+                                      (summary.asData?.value.saved.contains(
+                                            point.id,
+                                          ) ??
+                                          false),
+                                )
+                                .toList(),
+                          ),
+                        FilterChip(
+                          avatar: Icon(
+                            savedOnly ? Icons.bookmark : Icons.bookmark_border,
+                            size: 16,
+                            color: savedOnly
+                                ? colors.onPrimary
+                                : colors.secondary,
+                          ),
+                          label: const Text('Chỉ mẫu đã lưu'),
+                          selected: savedOnly,
+                          onSelected: (value) =>
+                              setState(() => savedOnly = value),
+                        ),
+                      ],
+                    ),
+                  ],
                   if (catalog.hasValue &&
                       !catalog.hasError &&
                       (refreshing ||
@@ -422,12 +489,14 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 12),
+                  if (!showJourney) const SizedBox(height: 12),
                 ],
               ),
             ),
           ),
-          if (results.hasError)
+          if (showJourney)
+            SliverToBoxAdapter(child: JourneySection(active: widget.active))
+          else if (results.hasError)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
@@ -505,16 +574,7 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                           const Text('Không tìm thấy mẫu phù hợp.'),
                           if (filtered)
                             TextButton(
-                              onPressed: () {
-                                query.clear();
-                                FocusScope.of(context).unfocus();
-                                ref.read(grammarFilterProvider.notifier).state =
-                                    (query: '', level: null, category: null);
-                                setState(() {
-                                  savedOnly = false;
-                                  tutorOnly = false;
-                                });
-                              },
+                              onPressed: _clearFilters,
                               child: const Text('Xóa tìm kiếm và bộ lọc'),
                             ),
                         ],
@@ -584,6 +644,82 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                 );
               },
             ),
+        ],
+      ),
+    );
+    final interceptBack = widget.active && hasJourney && inCatalog;
+    return PopScope(
+      canPop: !interceptBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && interceptBack) _returnToToday();
+      },
+      child: page,
+    );
+  }
+}
+
+class _StudyGreeting extends ConsumerWidget {
+  const _StudyGreeting({this.onBrowse});
+  final VoidCallback? onBrowse;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(profileProvider).asData?.value;
+    final name = profile?.displayName.trim() ?? '';
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name.isEmpty ? 'Chào bạn!' : 'Chào $name!',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (profile != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${profile.level}  ·  ${profile.dailyMinutes} phút mỗi ngày',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (onBrowse != null) ...[
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth:
+                    MediaQuery.sizeOf(context).width.clamp(0.0, 600.0) * .48,
+              ),
+              child: FilledButton.tonalIcon(
+                key: const ValueKey('open-grammar-catalog'),
+                onPressed: onBrowse,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                icon: const Icon(Icons.menu_book_rounded, size: 18),
+                label: const Text('Kho ngữ pháp', textAlign: TextAlign.center),
+              ),
+            ),
+          ],
         ],
       ),
     );

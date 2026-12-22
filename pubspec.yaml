@@ -49,5 +49,8 @@ flutter:
     - assets/data/grammar.json
     - assets/data/practice_questions.json
     - assets/images/bunly_logo.png
+    - assets/images/bunly_frog.png
+    - assets/images/fuji_trail.png
+    - assets/images/fuji_map.png
     - assets/ocr/
     - assets/fonts/OFL.txt

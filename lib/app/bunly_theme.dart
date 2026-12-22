@@ -182,24 +182,24 @@ ThemeData bunlyTheme(Brightness brightness) {
           onErrorContainer: const Color(0xFFFFDAD6),
         )
       : base.copyWith(
-          primary: const Color(0xFF095743),
+          primary: const Color(0xFF185631),
           onPrimary: Colors.white,
           primaryContainer: const Color(0xFF156352),
           onPrimaryContainer: const Color(0xFF9BE4B2),
           secondary: const Color(0xFF4F6355),
           onSecondary: Colors.white,
-          secondaryContainer: const Color(0xFFCFE5D3),
-          onSecondaryContainer: const Color(0xFF384B3E),
+          secondaryContainer: const Color(0xFFE6F4D2),
+          onSecondaryContainer: const Color(0xFF1D4023),
           tertiary: const Color(0xFF34493C),
           tertiaryContainer: const Color(0xFF4B6152),
           onTertiaryContainer: const Color(0xFFC2DBC8),
-          surface: const Color(0xFFFAF8F1),
+          surface: const Color(0xFFFFFCF6),
           surfaceContainerLowest: Colors.white,
-          surfaceContainerLow: const Color(0xFFF2F3EC),
-          surfaceContainer: const Color(0xFFE8EFE8),
-          surfaceContainerHigh: const Color(0xFFDFEBE1),
+          surfaceContainerLow: const Color(0xFFF7F7EF),
+          surfaceContainer: const Color(0xFFEEF3E6),
+          surfaceContainerHigh: const Color(0xFFD9F2BA),
           surfaceContainerHighest: const Color(0xFFD5E4D9),
-          onSurface: const Color(0xFF183930),
+          onSurface: const Color(0xFF18381F),
           onSurfaceVariant: const Color(0xFF404941),
           outline: const Color(0xFF707A71),
           outlineVariant: const Color(0xFFBFC9BF),
@@ -278,16 +278,16 @@ ThemeData bunlyTheme(Brightness brightness) {
       color: colors.surfaceContainerLowest,
       elevation: 0,
       margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: const StadiumBorder(),
         textStyle: type.labelLarge?.copyWith(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
         ),
       ),
     ),
@@ -295,7 +295,7 @@ ThemeData bunlyTheme(Brightness brightness) {
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: const StadiumBorder(),
         side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
         textStyle: type.labelLarge?.copyWith(
           fontSize: 14,
@@ -315,7 +315,7 @@ ThemeData bunlyTheme(Brightness brightness) {
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      height: 70,
+      height: 72,
       backgroundColor: colors.surfaceContainerLowest,
       indicatorColor: colors.surfaceContainerHigh,
       elevation: 0,
@@ -367,25 +367,25 @@ ThemeData bunlyTheme(Brightness brightness) {
       fillColor: colors.surfaceContainerLow,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         borderSide: BorderSide(
           color: colors.outlineVariant.withValues(alpha: 0.65),
         ),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         borderSide: BorderSide(
           color: colors.outlineVariant.withValues(alpha: 0.5),
         ),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         borderSide: BorderSide(color: colors.primary, width: 1.8),
       ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
   );
 }

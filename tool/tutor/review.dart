@@ -8,7 +8,7 @@ void main() {
   final catalog =
       jsonDecode(File('assets/data/grammar.json').readAsStringSync()) as List;
   final lines = <String>[
-    '# Phiếu rà soát 10 bài gia sư Bunly',
+    '# Phiếu rà soát ${tutorUnits.length} bài gia sư Bunly',
     '',
     'Bản thử trên Android. Chưa có xác nhận của người duyệt Nhật ngữ. Không dùng các câu dưới đây làm tập kiểm tra độc lập cho mô hình.',
     '',

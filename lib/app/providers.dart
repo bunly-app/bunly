@@ -50,6 +50,7 @@ import '../features/learning/domain/learning_overview.dart';
 import '../features/learning/domain/learning_repository.dart';
 import '../features/learning/domain/note.dart';
 import '../features/learning/domain/personal_repository.dart';
+import '../features/learning/domain/journey.dart';
 import '../features/learning/domain/save_note.dart';
 import '../features/learning/domain/watch_notebook_notes.dart';
 import '../features/learning/presentation/learning_controller.dart';
@@ -64,6 +65,7 @@ import '../features/practice/data/supabase_practice_sync.dart';
 import '../features/practice/domain/demo_practice.dart';
 import '../features/practice/domain/practice_storage.dart';
 import '../features/settings/domain/app_settings_repository.dart';
+import '../features/settings/domain/companion.dart';
 import '../features/settings/presentation/theme_controller.dart';
 import 'config.dart';
 
@@ -176,6 +178,14 @@ final appSettingsRepositoryProvider = Provider<AppSettingsRepository?>(
   (ref) => null,
 );
 
+final customizeCompanionProvider = Provider<CustomizeCompanion?>((ref) => null);
+
+final companionProvider = FutureProvider<Companion>((ref) async {
+  final useCase = ref.watch(customizeCompanionProvider);
+  if (useCase == null) return const Companion();
+  return useCase.load();
+});
+
 final themeControllerProvider =
     StateNotifierProvider<ThemeController, AppThemePreference>(
       (ref) => ThemeController(ref.watch(appSettingsRepositoryProvider)),
@@ -266,6 +276,12 @@ final catalogProvider = FutureProvider.autoDispose<GrammarCatalog>(
 );
 
 typedef GrammarFilter = ({String query, String? level, String? category});
+// Opening the full catalog without a query is a navigation choice, not a filter.
+final grammarBrowseProvider = StateProvider.autoDispose<bool>((ref) {
+  ref.watch(userProvider.select((session) => session.valueOrNull?.id));
+  return false;
+});
+
 final grammarFilterProvider = StateProvider.autoDispose<GrammarFilter>((ref) {
   ref.watch(userProvider.select((session) => session.valueOrNull?.id));
   return (query: '', level: null, category: null);
@@ -403,6 +419,32 @@ final practiceAttemptsProvider =
       final user = ref.watch(userProvider).valueOrNull;
       if (user == null) return Stream.value(const []);
       return ref.watch(practiceStorageRepositoryProvider).watchAttempts();
+    });
+
+final journeyProvider = Provider.autoDispose
+    .family<AsyncValue<List<JourneyChapter>>, String>((ref, level) {
+      final catalog = ref.watch(catalogProvider);
+      final checkpoints = ref.watch(tutorProgressProvider);
+      final summary = ref.watch(learningSummaryProvider);
+      final questions = ref.watch(cachedQuestionsProvider);
+      final attempts = ref.watch(practiceAttemptsProvider);
+      final sources = [catalog, checkpoints, summary, questions, attempts];
+      for (final source in sources) {
+        if (source.hasError) {
+          return AsyncError(source.error!, source.stackTrace!);
+        }
+      }
+      if (sources.any((s) => !s.hasValue)) return const AsyncLoading();
+      return AsyncData(
+        buildJourney(
+          level: level,
+          points: catalog.requireValue.points,
+          checkpoints: checkpoints.requireValue,
+          summary: summary.requireValue,
+          bank: questions.requireValue,
+          attempts: attempts.requireValue,
+        ),
+      );
     });
 
 final reviewStatesProvider = StreamProvider.autoDispose<List<ReviewStateEntry>>(

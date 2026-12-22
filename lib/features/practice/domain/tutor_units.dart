@@ -1,5 +1,9 @@
 import 'tutor.dart' show TutorResult, TutorStage, CheckTai, taiId;
 
+part 'tutor_n5.dart';
+part 'tutor_n4.dart';
+part 'tutor_readings.dart';
+
 class TutorPrompt {
   const TutorPrompt(this.place, this.question, this.answers);
   final String place, question;
@@ -38,13 +42,23 @@ class TutorUnit {
 
   TutorPrompt prompt(TutorStage stage) => prompts[stage.index];
 
+  bool get _keepTopic => pattern == '〜は〜です' || pattern == '〜も';
+
+  String normalizeAnswer(String input) =>
+      normalizeTutor(input, keepTopic: _keepTopic);
+
   TutorResult check(TutorStage stage, String input) {
     if (stage == TutorStage.complete) return TutorResult.unknown;
     if (id == taiId) return const CheckTai()(stage, input);
-    final text = normalizeTutor(input);
+    final text = normalizeAnswer(input);
     if (text.isEmpty) return TutorResult.unknown;
+    final typed = _compactTutor(input, keepTopic: _keepTopic);
     for (final item in prompts) {
-      if (item.answers.any((a) => normalizeTutor(a) == text)) {
+      if (item.answers.any(
+        (a) =>
+            normalizeAnswer(a) == text ||
+            _matchesReading(_compactTutor(a, keepTopic: _keepTopic), typed),
+      )) {
         return item == prompt(stage)
             ? TutorResult.correct
             : TutorResult.different;
@@ -80,52 +94,88 @@ class TutorUnit {
       }
     }
     if (errors.split('|').any(text.contains)) return TutorResult.ending;
+    final particle = _particles[pattern];
+    if (particle != null) {
+      for (final a in prompt(stage).answers) {
+        final expected = normalizeAnswer(a);
+        final index = expected.indexOf(particle);
+        if (index < 0) continue;
+        for (final swap in ['', 'を', 'が', 'で', 'に', 'と', 'は', 'の', 'も']) {
+          if (expected.replaceRange(index, index + particle.length, swap) ==
+              text) {
+            return TutorResult.ending;
+          }
+        }
+      }
+    }
     return TutorResult.unknown;
   }
 }
 
-String normalizeTutor(String input) => input
+const _particles = {
+  '〜は〜です': 'は',
+  '〜も': 'も',
+  '〜を': 'を',
+  '〜の〜': 'の',
+  '〜に（時間）': 'に',
+  '〜で（場所）': 'で',
+  '〜で（手段・道具）': 'で',
+  '〜と（共同）': 'と',
+  '〜がほしい': 'が',
+};
+
+String _compactTutor(String input, {required bool keepTopic}) => input
+    .replaceAllMapped(
+      RegExp(r'[０-９]'),
+      (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0xfee0),
+    )
     .replaceAll(RegExp(r'[\s　、,]'), '')
     .replaceFirst(RegExp(r'[。.!！?？]+$'), '')
-    .replaceFirst(RegExp(r'^(?:私|わたし|僕)は'), '')
-    .replaceAll('友だち', '友達')
-    .replaceAll('ともだち', '友達')
-    .replaceAll('おみやげ', 'お土産')
-    .replaceAll('たばこ', 'タバコ')
-    .replaceAll('しゃしん', '写真')
-    .replaceAll('すし', '寿司')
-    .replaceAll('えいが', '映画')
-    .replaceAll('でんしゃ', '電車')
-    .replaceAll('べんきょう', '勉強')
-    .replaceAll('たべ', '食べ')
-    .replaceAll('きっぷ', '切符')
-    .replaceAll('しゅくだい', '宿題')
-    .replaceAll('がっこう', '学校')
-    .replaceAll('おんがく', '音楽')
-    .replaceAll('きょうと', '京都')
-    .replaceAll('とうきょう', '東京')
-    .replaceAll('にほん', '日本')
-    .replaceAll('スマートフォン', 'スマホ')
-    .replaceAll('けいたいでんわ', '携帯電話')
-    .replaceAll('しんかんせん', '新幹線')
-    .replaceAll('しゅうまつ', '週末')
-    .replaceAll('ごはん', 'ご飯')
-    .replaceAll('えき', '駅')
-    .replaceAll('でんわ', '電話')
-    .replaceAll('おかね', 'お金')
-    .replaceAll('まど', '窓')
-    .replaceAll('つかって', '使って')
-    .replaceAll('あけても', '開けても')
-    .replaceAll('とってもいい', '撮ってもいい')
-    .replaceAll('のらなければ', '乗らなければ')
-    .replaceAll('ききながら', '聞きながら')
-    .replaceFirst(RegExp(r'つもりです$'), 'つもりだ')
-    .replaceFirst(RegExp(r'てはいけません$'), 'てはいけない')
-    .replaceFirst(RegExp(r'なければなりません$'), 'なければならない')
-    .replaceFirst(RegExp(r'なくてもいいです$'), 'なくてもいい')
-    .replaceFirst(RegExp(r'ことがあります$'), 'ことがある')
-    .replaceFirst(RegExp(r'ています$'), 'ている')
-    .replaceFirst(RegExp(r'でいます$'), 'でいる');
+    .replaceFirstMapped(
+      RegExp(r'^(?:私|わたし|僕|ぼく)は'),
+      (m) => keepTopic ? m[0]! : '',
+    );
+
+String normalizeTutor(String input, {bool keepTopic = false}) =>
+    _compactTutor(input, keepTopic: keepTopic)
+        .replaceAll('友だち', '友達')
+        .replaceAll('ともだち', '友達')
+        .replaceAll('おみやげ', 'お土産')
+        .replaceAll('たばこ', 'タバコ')
+        .replaceAll('しゃしん', '写真')
+        .replaceAll('すし', '寿司')
+        .replaceAll('えいが', '映画')
+        .replaceAll('でんしゃ', '電車')
+        .replaceAll('べんきょう', '勉強')
+        .replaceAll('たべ', '食べ')
+        .replaceAll('きっぷ', '切符')
+        .replaceAll('しゅくだい', '宿題')
+        .replaceAll('がっこう', '学校')
+        .replaceAll('おんがく', '音楽')
+        .replaceAll('きょうと', '京都')
+        .replaceAll('とうきょう', '東京')
+        .replaceAll('にほん', '日本')
+        .replaceAll('スマートフォン', 'スマホ')
+        .replaceAll('けいたいでんわ', '携帯電話')
+        .replaceAll('しんかんせん', '新幹線')
+        .replaceAll('しゅうまつ', '週末')
+        .replaceAll('ごはん', 'ご飯')
+        .replaceAll('えき', '駅')
+        .replaceAll('でんわ', '電話')
+        .replaceAll('おかね', 'お金')
+        .replaceAll('まど', '窓')
+        .replaceAll('つかって', '使って')
+        .replaceAll('あけても', '開けても')
+        .replaceAll('とってもいい', '撮ってもいい')
+        .replaceAll('のらなければ', '乗らなければ')
+        .replaceAll('ききながら', '聞きながら')
+        .replaceFirst(RegExp(r'つもりです$'), 'つもりだ')
+        .replaceFirst(RegExp(r'てはいけません$'), 'てはいけない')
+        .replaceFirst(RegExp(r'なければなりません$'), 'なければならない')
+        .replaceFirst(RegExp(r'なくてもいいです$'), 'なくてもいい')
+        .replaceFirst(RegExp(r'ことがあります$'), 'ことがある')
+        .replaceFirst(RegExp(r'ています$'), 'ている')
+        .replaceFirst(RegExp(r'でいます$'), 'でいる');
 
 const tutorUnits = <TutorUnit>[
   TutorUnit(
@@ -445,6 +495,8 @@ const tutorUnits = <TutorUnit>[
       ]),
     ],
   ),
+  ..._additionalN5,
+  ..._additionalN4,
 ];
 final tutorById = {for (final unit in tutorUnits) unit.id: unit};
 TutorUnit? findTutor(String id, String pattern) {

@@ -19,7 +19,9 @@ class GrammarDetailScreen extends ConsumerStatefulWidget {
     super.key,
     required this.point,
     this.sourceSentence,
+    this.returnToJourney = false,
   });
+  final bool returnToJourney;
 
   final GrammarPoint point;
   final String? sourceSentence;
@@ -70,7 +72,10 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
             children: [
               if (hasTutor)
-                TutorIntro(unit: tutorById[point.id]!)
+                TutorIntro(
+                  unit: tutorById[point.id]!,
+                  returnToJourney: widget.returnToJourney,
+                )
               else
                 LearningSection(
                   children: [

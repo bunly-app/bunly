@@ -96,28 +96,36 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
                 ),
               ),
           ],
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              ChoiceChip(
-                label: Text('Mẫu đã lưu (${data.saved.length})'),
-                selected: !showNotes,
-                onSelected: (_) => setState(() => showNotes = false),
-              ),
-              ChoiceChip(
-                label: Text(
-                  loadedNotes != null
-                      ? 'Ghi chú (${loadedNotes.length})'
-                      : 'Ghi chú',
+          Container(
+            padding: const EdgeInsets.all(10),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: colors.secondaryContainer,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: Text('Mẫu đã lưu (${data.saved.length})'),
+                  selected: !showNotes,
+                  onSelected: (_) => setState(() => showNotes = false),
                 ),
-                selected: showNotes,
-                onSelected: (_) => setState(() {
-                  showNotes = true;
-                  if (subFilter == 'Có ghi chú') subFilter = 'Tất cả';
-                }),
-              ),
-            ],
+                ChoiceChip(
+                  label: Text(
+                    loadedNotes != null
+                        ? 'Ghi chú (${loadedNotes.length})'
+                        : 'Ghi chú',
+                  ),
+                  selected: showNotes,
+                  onSelected: (_) => setState(() {
+                    showNotes = true;
+                    if (subFilter == 'Có ghi chú') subFilter = 'Tất cả';
+                  }),
+                ),
+              ],
+            ),
           ),
           if (subFilter != 'Tất cả' ||
               (showNotes

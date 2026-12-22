@@ -722,6 +722,7 @@ void main() {
         scrollable: sessionScroll(),
       );
       expect(find.text('Chính xác'), findsOneWidget);
+      expect(find.text('Bạn sửa đúng rồi, giỏi lắm!'), findsOneWidget);
       expect(
         find.textContaining('Đã thử lại 1 lần. Điểm và lịch ôn giữ nguyên.'),
         findsOneWidget,
@@ -747,6 +748,7 @@ void main() {
         scrollable: sessionScroll(),
       );
       expect(find.text('Đã bỏ qua · Giữ lịch ôn'), findsOneWidget);
+      expect(find.text('Mình xem đáp án rồi thử lại sau nhé.'), findsOneWidget);
 
       // Summary screen verifies exact breakdown: 0/1 independent correct, 1 skipped, 1 retry.
       await _revealAndTap(

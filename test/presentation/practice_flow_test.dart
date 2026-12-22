@@ -6,6 +6,9 @@ import 'package:bunly/app/providers.dart';
 import 'package:bunly/features/ocr/domain/speech_draft.dart';
 import 'package:bunly/features/practice/data/stitch_demo_practice.dart';
 import 'package:bunly/features/practice/domain/demo_practice.dart';
+import 'package:bunly/features/practice/presentation/frog_coach.dart';
+import 'package:bunly/features/learning/presentation/milestone_burst.dart';
+import 'package:bunly/features/settings/presentation/frog.dart';
 import 'package:bunly/features/practice/presentation/practice_screen.dart';
 import 'package:bunly/features/practice/presentation/writing_practice_screen.dart';
 
@@ -186,9 +189,11 @@ void main() {
         ...PracticeKind.values,
       });
       await tester.pumpWidget(
-        MaterialApp(
-          theme: bunlyTheme(Brightness.light),
-          home: PracticeSessionScreen(session: session),
+        ProviderScope(
+          child: MaterialApp(
+            theme: bunlyTheme(Brightness.light),
+            home: PracticeSessionScreen(session: session),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -211,6 +216,11 @@ void main() {
       await tester.tap(find.text('Kiểm tra đáp án'));
       await tester.pumpAndSettle();
       expect(find.text('Chưa chính xác'), findsOneWidget);
+      expect(
+        tester.widget<FrogCoach>(find.byType(FrogCoach)).tone,
+        CoachTone.retry,
+      );
+      expect(tester.widget<Frog>(find.byType(Frog)).mood, FrogMood.love);
       expect(session.correct, 0);
       await reveal(find.text('Câu tiếp theo'), 200);
       await tester.tap(find.text('Câu tiếp theo'));
@@ -223,10 +233,16 @@ void main() {
       await tester.tap(find.text('Kiểm tra đáp án'));
       await tester.pumpAndSettle();
       expect(session.correct, 1);
+      expect(
+        tester.widget<FrogCoach>(find.byType(FrogCoach)).tone,
+        CoachTone.correct,
+      );
+      expect(tester.widget<Frog>(find.byType(Frog)).mood, FrogMood.joy);
       await reveal(find.text('Xem tổng kết'), 200);
       await tester.tap(find.text('Xem tổng kết'));
       await tester.pumpAndSettle();
       expect(find.text('Đúng 1/2 câu đã trả lời'), findsOneWidget);
+      expect(find.byType(MilestoneBurst), findsOneWidget);
       expect(find.text('Bỏ qua 0 câu'), findsOneWidget);
     },
   );

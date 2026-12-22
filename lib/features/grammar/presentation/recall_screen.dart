@@ -5,6 +5,7 @@ import '../domain/grammar_point.dart';
 import '../domain/study_examples.dart';
 import 'listen_button.dart';
 import '../../practice/presentation/echo_sheet.dart';
+import '../../practice/presentation/frog_coach.dart';
 
 class RecallButton extends StatelessWidget {
   const RecallButton(this.points, {super.key});
@@ -35,6 +36,7 @@ class _RecallScreenState extends State<RecallScreen> {
   final cards = <({GrammarPoint point, GrammarExample example})>[];
   final missed = <GrammarPoint>[];
   bool shown = false;
+  bool? lastRemembered;
   int index = 0;
 
   @override
@@ -52,12 +54,14 @@ class _RecallScreenState extends State<RecallScreen> {
       cards.add((point: p, example: examples.first));
     }
     index = 0;
+    lastRemembered = null;
     shown = false;
   }
 
   void grade(bool remembered) {
     if (!shown || index >= cards.length) return;
     setState(() {
+      lastRemembered = remembered;
       if (!remembered) missed.add(cards[index].point);
       index++;
       shown = false;
@@ -72,7 +76,12 @@ class _RecallScreenState extends State<RecallScreen> {
         ? Duration.zero
         : const Duration(milliseconds: 360);
     return Scaffold(
-      appBar: AppBar(title: const Text('Lật thẻ')),
+      appBar: AppBar(
+        title: const Text('Lật thẻ'),
+        actions: [
+          if (card != null && lastRemembered == null) const CoachAvatar(),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -93,7 +102,16 @@ class _RecallScreenState extends State<RecallScreen> {
                       value: index / cards.length,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    const SizedBox(height: 24),
+                    if (lastRemembered case final remembered?)
+                      FrogCoach(
+                        remembered
+                            ? 'Nhớ được rồi! Thử thẻ tiếp theo nhé.'
+                            : 'Không sao, lát nữa mình ôn lại thẻ đó nhé!',
+                        key: ValueKey(('reaction', index)),
+                        tone: remembered ? CoachTone.correct : CoachTone.hint,
+                      )
+                    else
+                      const SizedBox(height: 24),
                     TweenAnimationBuilder<double>(
                       key: ValueKey(index),
                       duration: duration,
@@ -188,7 +206,12 @@ class _RecallScreenState extends State<RecallScreen> {
                       textAlign: TextAlign.center,
                     ),
                   ] else ...[
-                    Icon(Icons.style_rounded, size: 52, color: colors.primary),
+                    FrogCoach(
+                      missed.isEmpty
+                          ? 'Bạn đã nhớ cả lượt thẻ!'
+                          : 'Xong một lượt! Mình ôn lại những thẻ khó nhé.',
+                      tone: CoachTone.finish,
+                    ),
                     const SizedBox(height: 20),
                     Text(
                       'Bạn nhớ ${cards.length - missed.length}/${cards.length} mẫu',

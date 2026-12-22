@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../../app/providers.dart';
 import '../domain/scene_session.dart';
 import 'intent_sheet.dart';
+import 'frog_coach.dart';
 import 'dialogue_screen.dart';
 import '../../grammar/presentation/listen_button.dart';
 
@@ -439,6 +440,10 @@ class _SceneState extends ConsumerState<SceneScreen> {
                         textAlign: TextAlign.center,
                       ),
                     ] else ...[
+                      const FrogCoach(
+                        'Bạn xin phép đúng rồi! Chỉ có đèn flash là không được dùng thôi.',
+                        tone: CoachTone.finish,
+                      ),
                       reply(
                         'すみません、フラッシュは使えません。',
                         'Xin lỗi, ở đây không được dùng đèn flash.',
@@ -471,6 +476,10 @@ class _SceneState extends ConsumerState<SceneScreen> {
                     else
                       action('Xong', () => Navigator.pop(context)),
                   ] else if (ready) ...[
+                    const FrogCoach(
+                      'Đúng rồi! Mình thử hỏi thêm một câu nhé.',
+                      tone: CoachTone.correct,
+                    ),
                     reply('はい、どうぞ。', 'Được, bạn cứ chụp.'),
                     const SizedBox(height: 18),
                     Text(checkpoint!.contextLine),
@@ -515,13 +524,12 @@ class _SceneState extends ConsumerState<SceneScreen> {
                       const SizedBox(height: 20),
                     ],
                     if (!wrong)
-                      Text(
+                      FrogCoach(
                         photo
                             ? input
                                   ? 'Hãy hỏi xem bạn có thể chụp bức tranh không.'
                                   : 'Câu nào xin phép tự chụp bức tranh?'
                             : 'Bạn muốn dùng đèn flash ở đây. Hãy hỏi nhân viên.',
-                        style: Theme.of(context).textTheme.bodyLarge,
                       ),
                     if (wrong) ...[
                       if (fix && (!keyboard || tiles)) ...[
@@ -533,16 +541,14 @@ class _SceneState extends ConsumerState<SceneScreen> {
                         ),
                         const SizedBox(height: 16),
                       ],
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          issue!.advice,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(
-                                color: colors.error,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
+                      FrogCoach(
+                        issue == SceneIssue.uncertain
+                            ? 'Mình cùng kiểm tra lại nhé!'
+                            : 'Không sao đâu, thử lại nhé!',
+                        detail: issue!.advice,
+                        tone: issue == SceneIssue.uncertain
+                            ? CoachTone.hint
+                            : CoachTone.retry,
                       ),
                       if (fix && !input) ...[
                         const SizedBox(height: 14),

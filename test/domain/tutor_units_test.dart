@@ -48,18 +48,55 @@ void main() {
     },
   );
 
-  test('Only the ten selected catalog entries open a matching lesson', () {
+  test(
+    'Beginners can mix kana and kanji without skipping the target pattern',
+    () {
+      TutorResult check(
+        String pattern,
+        String input, [
+        TutorStage stage = TutorStage.weekend,
+      ]) => tutorUnits
+          .singleWhere((unit) => unit.pattern == pattern)
+          .check(stage, input);
+      expect(check('〜は〜です', 'わたしは 学生です。'), TutorResult.correct);
+      expect(check('〜は〜です', 'わたしはだいがくせいです'), TutorResult.correct);
+      expect(
+        check('〜は〜です', 'あしたはにちようびです', TutorStage.cafe),
+        TutorResult.correct,
+      );
+      expect(check('〜は〜です', 'あしたはにちようびです'), TutorResult.different);
+      expect(check('〜は〜です', '学生です'), isNot(TutorResult.correct));
+      expect(check('〜は〜です', '私は先生です'), isNot(TutorResult.correct));
+      expect(check('〜を', 'あさごはんをたべます'), TutorResult.correct);
+      expect(check('〜を', '朝ご飯が食べます'), TutorResult.ending);
+      expect(check('〜を', '朝ご飯をたべますか'), isNot(TutorResult.correct));
+      expect(check('〜に（時間）', 'まいあさ６時におきます'), TutorResult.correct);
+      expect(check('〜ことができる', 'にほんごをはなすことができます'), TutorResult.correct);
+      expect(check('〜ことができる', 'ことができます'), isNot(TutorResult.correct));
+    },
+  );
+
+  test('All 90 catalog entries open a matching lesson with audio', () {
     final catalog =
         jsonDecode(File('assets/data/grammar.json').readAsStringSync()) as List;
     expect(catalog, hasLength(90));
-    expect(tutorById, hasLength(10));
-    expect(tutorUnits, hasLength(10));
+    expect(tutorById, hasLength(90));
+    expect(tutorUnits, hasLength(90));
     for (final unit in tutorUnits) {
       final entry = catalog.singleWhere((e) => e['id'] == unit.id);
       expect(findTutor(unit.id, entry['pattern']), same(unit));
       expect(unit.level, entry['level']);
       expect(findTutor(unit.id, '〜'), isNull);
       expect(sampleAudio[unit.sample], isNotNull, reason: unit.sample);
+      // The original ten tutors have their own introductory dialogues.
+      // The added lessons teach the catalog example as their first exercise.
+      if (tutorUnits.take(10).contains(unit)) continue;
+      expect(unit.sample, entry['grammar_examples'][0]['sentence_ja']);
+      expect(
+        unit.check(TutorStage.weekend, unit.sample),
+        TutorResult.correct,
+        reason: unit.pattern,
+      );
     }
   });
   for (final unit in tutorUnits) {
@@ -67,12 +104,13 @@ void main() {
       '${unit.pattern} accepts alternatives in context and defers unfamiliar inputs',
       () {
         expect(unit.prompts, hasLength(4));
+        expect(unit.prompts.map((p) => p.question).toSet(), hasLength(4));
         final seen = <String>{};
         for (final stage in TutorStage.values.take(4)) {
           final prompt = unit.prompt(stage);
           expect(prompt.answers.length, greaterThanOrEqualTo(2));
           for (final a in prompt.answers) {
-            expect(seen.add(normalizeTutor(a)), isTrue, reason: a);
+            expect(seen.add(unit.normalizeAnswer(a)), isTrue, reason: a);
             expect(unit.check(stage, ' $a。'), TutorResult.correct, reason: a);
             if (stage != TutorStage.weekend) {
               expect(

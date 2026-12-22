@@ -7,6 +7,7 @@ import '../../grammar/domain/grammar_point.dart';
 import '../../learning/presentation/learning_widgets.dart';
 import '../../ocr/domain/ocr_draft.dart';
 import '../../ocr/domain/speech_draft.dart';
+import 'frog_coach.dart';
 
 class WritingPracticeScreen extends ConsumerStatefulWidget {
   const WritingPracticeScreen({super.key, this.voice = false});
@@ -91,7 +92,10 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
     final type = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text(voice ? 'Nói một câu' : 'Dịch Việt → Nhật')),
+      appBar: AppBar(
+        title: Text(voice ? 'Nói một câu' : 'Dịch Việt → Nhật'),
+        actions: [if (!confirmed) const CoachAvatar()],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -299,6 +303,12 @@ class _FeedbackComparisonSection extends StatelessWidget {
         .firstOrNull;
     return LearningSection(
       children: [
+        FrogCoach(
+          match == null
+              ? 'Mình kiểm tra lại phần đuôi câu nhé!'
+              : 'Tìm thấy mẫu rồi! Cùng so sánh ý nghĩa nhé.',
+          tone: match == null ? CoachTone.hint : CoachTone.correct,
+        ),
         Text('Câu của bạn', style: type.labelLarge),
         const SizedBox(height: 6),
         SelectableText(userAnswer, style: type.titleLarge),

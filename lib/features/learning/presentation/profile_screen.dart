@@ -8,6 +8,9 @@ import '../../auth/presentation/reset_password_screen.dart';
 import '../../settings/domain/app_settings_repository.dart';
 import '../domain/personal_repository.dart';
 import 'learning_widgets.dart';
+import '../../settings/presentation/companion_screen.dart';
+import '../../settings/presentation/frog.dart';
+import '../../settings/domain/companion.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -211,6 +214,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
+                  if (ref.watch(customizeCompanionProvider) != null) ...[
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      color: colors.secondaryContainer,
+                      child: ListTile(
+                        leading: Frog(
+                          ref.watch(companionProvider).asData?.value.hat ??
+                              const Companion().hat,
+                          size: 56,
+                        ),
+                        title: const Text('Bạn đồng hành'),
+                        subtitle: const Text('Đổi tên và phụ kiện cho ếch'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => editCompanion(context),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   LearningSection(
                     children: [
                       Row(

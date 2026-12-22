@@ -397,8 +397,10 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                     ),
                     const SizedBox(height: 14),
                     OutlinedButton.icon(
-                      onPressed: () =>
-                          Navigator.of(context).popUntil((r) => r.isFirst),
+                      onPressed: () {
+                        ref.read(grammarBrowseProvider.notifier).state = true;
+                        Navigator.of(context).popUntil((r) => r.isFirst);
+                      },
                       icon: const Icon(Icons.menu_book_outlined),
                       label: const Text('Tìm thủ công trong Kho ngữ pháp'),
                     ),
