@@ -1,0 +1,43 @@
+// Test-signed ARMv7 build for the regular Bunly package. Keep outputs separate.
+gradle.beforeProject { project ->
+    if (project.path != ':app' || project.rootProject.name == 'gradle') return
+    def output = new File(project.rootDir.parentFile, 'build/bunly-a11')
+    if (!new File(output, 'java/io/flutter/plugins/GeneratedPluginRegistrant.java').isFile()) {
+        throw new GradleException("Run scripts/build-museum-a11.ps1")
+    }
+    project.layout.buildDirectory.set(new File(output, 'app'))
+    project.pluginManager.withPlugin('com.android.application') {
+        project.androidComponents.finalizeDsl { dsl ->
+            dsl.defaultConfig.versionName = project.property('bunlyVersion')
+            dsl.defaultConfig.versionCode = project.property('bunlyCode').toInteger()
+            if (project.property('bunlyPublic').toBoolean()) {
+                // Exclude machine-local sample voices even on a developer checkout.
+                def publicRes = new File(output, 'public/res')
+                def publicAssets = new File(output, 'public/assets')
+                project.sync {
+                    from(new File(project.projectDir, 'src/main/res')) { exclude 'raw/**' }
+                    into publicRes
+                }
+                project.sync {
+                    from(new File(project.projectDir, 'src/main/assets'))
+                    from(new File(project.rootDir.parentFile, 'build/tutor/models')) {
+                        include 'vosk-model-small-ja-0.22/**'
+                    }
+                    into publicAssets
+                }
+                dsl.sourceSets.main.res.setSrcDirs([publicRes])
+                dsl.sourceSets.main.assets.setSrcDirs([publicAssets])
+            }
+            [dsl.buildTypes.release, dsl.defaultConfig].each { target ->
+                target.ndk.abiFilters.clear()
+                target.ndk.abiFilters.add('armeabi-v7a')
+            }
+            dsl.sourceSets.main.java.setSrcDirs([
+                new File(output, 'java'), new File(project.projectDir, 'src/main/kotlin')
+            ])
+            if (project.layout.buildDirectory.get().asFile.canonicalFile != new File(output, 'app').canonicalFile) {
+                throw new GradleException("Expected the isolated Bunly output directory")
+            }
+        }
+    }
+}
