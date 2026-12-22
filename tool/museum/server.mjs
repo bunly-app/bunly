@@ -3,12 +3,20 @@ import { readFile } from "node:fs/promises";
 import { randomInt } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createCoach } from "./coach.mjs";
+import { localCoach } from "./local-coach.mjs";
 
 function valid(p) {
+  const progress = p.v === 2;
   return (
     Object.keys(p).sort().join(",") ===
-      "branch,hintUsed,next,revision,run,scene,v" &&
-    p.v === 1 &&
+      (progress
+        ? "branch,flashHelp,flashRetry,hintUsed,next,revision,run,scene,v"
+        : "branch,hintUsed,next,revision,run,scene,v") &&
+    (progress
+      ? typeof p.flashHelp === "boolean" &&
+        typeof p.flashRetry === "boolean" &&
+        (p.flashHelp || p.flashRetry)
+      : p.v === 1) &&
     p.scene === "museum.permission.v1" &&
     p.next === "flash" &&
     typeof p.run === "string" &&
@@ -92,6 +100,17 @@ export function museumServer({ clock = Date.now, coach = createCoach() } = {}) {
         const result = await coach(p);
         return send(200, JSON.stringify(result), "application/json");
       }
+      if (req.url === "/confirm") {
+        if (req.headers.origin !== "http://" + host) return send(403);
+        if (Object.keys(p).length !== 1 || typeof p.claimId !== "string" ||
+            !/^[a-f0-9]{32}$/.test(p.claimId)) return send(400);
+        for (const t of tickets.values()) {
+          if (t.claimId !== p.claimId) continue;
+          t.received = true;
+          return send(200, "received");
+        }
+        return send(410);
+      }
       if (req.url === "/publish") {
         if (!valid(p)) return send(400);
         for (const [key, t] of tickets) {
@@ -108,13 +127,18 @@ export function museumServer({ clock = Date.now, coach = createCoach() } = {}) {
         tickets.set(key, { point: p, expires: now + 120000, received: false });
         return send(200, key);
       }
+      const claim = req.url === "/claim";
+      const retryable = claim && Object.hasOwn(p, "claimId");
       if (
         !["/claim", "/status", "/cancel"].includes(req.url) ||
-        Object.keys(p).length !== 1 ||
+        Object.keys(p).length !== (retryable ? 2 : 1) ||
+        (retryable && (typeof p.claimId !== "string" ||
+          !/^[a-f0-9]{32}$/.test(p.claimId))) ||
         typeof p.code !== "string" ||
         !/^\d{8}$/.test(p.code)
       )
         return send(400);
+      if (claim && req.headers.origin !== "http://" + host) return send(403);
       if (failures >= 8) return send(429);
       const ticket = tickets.get(p.code);
       if (!ticket) {
@@ -123,13 +147,25 @@ export function museumServer({ clock = Date.now, coach = createCoach() } = {}) {
       }
       if (req.url === "/status")
         return send(200, ticket.received ? "received" : "waiting");
-      if (ticket.received) return send(409, "used");
+      if (ticket.received || ticket.claimId) {
+        // Only the original tab's nonce can replay a lost response. A retry
+        // neither creates a second run nor extends the recovery window.
+        if (!ticket.received && retryable && ticket.claimId === p.claimId)
+          return send(200, JSON.stringify(ticket.point), "application/json");
+        return send(409, "used");
+      }
       if (req.url === "/cancel") {
         tickets.delete(p.code);
         return send(200, "cancelled");
       }
-      if (req.headers.origin !== "http://" + host) return send(403);
-      ticket.received = true;
+      if (retryable) {
+        if ([...tickets.values()].some((item) => item.claimId === p.claimId))
+          return send(409, "used");
+        ticket.claimId = p.claimId;
+      } else {
+        // Older clients did not send a receipt nonce.
+        ticket.received = true;
+      }
       ticket.expires = now + 120000;
       return send(200, JSON.stringify(ticket.point), "application/json");
     } catch {
@@ -141,7 +177,8 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  museumServer().listen(38765, "127.0.0.1", () =>
+  const coach = localCoach((event) => console.log(JSON.stringify(event)));
+  museumServer({ coach }).listen(38765, "127.0.0.1", () =>
     console.log("Bunly · http://127.0.0.1:38765"),
   );
 }

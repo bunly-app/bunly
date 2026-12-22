@@ -9,6 +9,8 @@ export function createCoach({
   approved = [],
   reserve = () => false,
   record = () => {},
+  model = "unspecified",
+  prompt = "museum.v1",
   timeoutMs = 4000,
 } = {}) {
   const jobs = new Map();
@@ -43,6 +45,7 @@ export function createCoach({
     running = true;
     const start = performance.now();
     let outcome = "invalid_result";
+    let prediction = null;
     const signal = AbortSignal.timeout(Math.min(4000, timeoutMs));
     const job = (async () => {
       try {
@@ -54,6 +57,10 @@ export function createCoach({
             }),
           ),
         ]);
+        if (["none", "wrong_actor", "te_form", "uncertain", "polarity"].includes(answer?.issue) &&
+            ["advance", "retry", "show_example"].includes(answer?.move)) {
+          prediction = { issue: answer.issue, move: answer.move };
+        }
         if (
           Object.keys(answer).sort().join(",") !== "evidence,issue,move" ||
           answer.issue !== issue ||
@@ -84,8 +91,8 @@ export function createCoach({
         running = false;
         record({
           request: requestId.slice(0, 8),
-          prompt: "museum.v1",
-          durationMs: Math.round(performance.now() - start),
+          model, prompt, prediction,
+          durationMs: Number((performance.now() - start).toFixed(3)),
           outcome,
           source: outcome === "accepted" ? "model" : "reference",
         });

@@ -205,6 +205,29 @@ button:disabled {
   border: none;
   text-decoration: underline;
 }
+#compare {
+  border-block: 1px solid var(--soft);
+  margin-top: 20px;
+}
+summary {
+  padding: 14px 0;
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+#choices button {
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 18px;
+  text-align: left;
+}
+#choices [aria-pressed="true"] {
+  background: var(--soft);
+  box-shadow: inset 4px 0 var(--accent);
+}
+#source {
+  color: var(--accent);
+}
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;

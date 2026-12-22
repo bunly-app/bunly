@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { museumServer } from "./server.mjs";
 import { createCoach, geminiAdapter } from "./coach.mjs";
+import { localCoach, predict, version } from "./local-coach.mjs";
 
 const p = {
   v: 1,
@@ -69,6 +70,58 @@ test("USB handoff isolates runs, enforces expiry, single claim, cancel and input
   assert.equal((await post("claim", { code: fresh }))[1], "expired");
   assert.equal((await post("coach", { ...q, text: "private" }))[0], 400);
   assert.equal(JSON.parse((await post("coach", q))[1]).source, "reference");
+  const progress = {
+    ...p, run: "c".repeat(32), v: 2, flashHelp: true, flashRetry: true,
+  };
+  for (const extra of [
+    { v: 1 }, { flashHelp: "true" }, { flashRetry: null },
+    { flashHelp: false, flashRetry: false }, { draft: "private" },
+  ]) {
+    assert.equal((await post("publish", { ...progress, ...extra }))[0], 400);
+  }
+  const [, resume] = await post("publish", progress);
+  const claim = { code: resume, claimId: "d".repeat(32) };
+  assert.equal((await post("claim", { ...claim, claimId: "bad" }))[0], 400);
+  assert.equal((await post("claim", { ...claim, text: "private" }))[0], 400);
+  assert.equal((await post("claim", claim))[0], 200); // Simulate lost body.
+  assert.equal((await post("status", { code: resume }))[1], "waiting");
+  assert.equal((await post("cancel", { code: resume }))[0], 409);
+  const receipt = { claimId: claim.claimId };
+  assert.equal((await post("confirm", claim))[0], 400);
+  assert.equal((await post("confirm", receipt, "https://invalid.example"))[0], 403);
+  assert.equal((await post("confirm", { claimId: "e".repeat(32) }))[0], 410);
+  now += 90000;
+  assert.deepEqual(JSON.parse((await post("claim", claim))[1]), progress);
+  assert.equal((await post("confirm", receipt))[1], "received");
+  assert.equal((await post("confirm", receipt))[1], "received");
+  assert.equal((await post("status", { code: resume }))[1], "received");
+  assert.equal((await post("claim", claim))[0], 409);
+  assert.equal((await post("claim", { ...claim, claimId: "e".repeat(32) }))[0], 409);
+  assert.equal((await post("claim", { code: resume }))[0], 409);
+  assert.equal((await post("cancel", claim))[0], 400);
+  now += 30001;
+  assert.equal((await post("claim", claim))[1], "expired");
+  assert.equal((await post("confirm", receipt))[0], 410);
+});
+
+test("local inference selects only fixture IDs and records sanitized outcomes", async () => {
+  const events = [];
+  const coach = localCoach((e) => events.push(e));
+  await assert.rejects(coach({ ...q, text: "private" }));
+  await assert.rejects(coach({ ...q, sampleId: "other" }));
+  assert.equal(predict("こんにちは。").issue, "uncertain");
+  for (let i = 0; i < 13; i++) {
+    const sampleId = ["permission", "request", "form"][i % 3];
+    const input = { ...q, sampleId, requestId: i.toString(16).padStart(32, "0") };
+    const r = await coach(input);
+    assert.equal(r.source, i < 12 ? "model" : "reference");
+    assert.equal(r.issue, ["none", "wrong_actor", "te_form"][i % 3]);
+    assert.deepEqual(await coach(input), r);
+  }
+  assert.equal(events.length, 12);
+  assert.ok(events.every((e) => e.model === version && e.outcome === "accepted" &&
+    e.request.length === 8 && e.prediction.issue && e.durationMs >= 0));
+  assert.doesNotMatch(JSON.stringify(events), /写真|private|evidence/);
 });
 test("provider disabled by default, strict sample IDs, idempotent retries", async () => {
   const result = { issue: "wrong_actor", move: "retry", evidence: "ください" };

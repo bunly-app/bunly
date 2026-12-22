@@ -13,6 +13,19 @@ void main() {
         SceneTurn.flash.judge('写真を撮ってもいいですか。') != SceneIssue.action) {
       throw StateError('Unexpected branch or issue');
     }
+    for (final help in [false, true]) {
+      final resumed = LessonCheckpoint.parse(
+        checkpoint.rememberFlash(help: help, retry: true).toJson(),
+      );
+      final message = resumed.summary(hint: false, retried: false);
+      if (resumed.repaired != repaired ||
+          resumed.run != checkpoint.run ||
+          !message.contains(help ? 'gợi ý' : 'đã sửa')) {
+        throw StateError('Lost flash progress');
+      }
+      // ignore: avoid_print
+      print('v2 ${resumed.toJson()['branch']} | $message');
+    }
     // Same console output in the Dart VM and JS smoke test.
     // ignore: avoid_print
     print(

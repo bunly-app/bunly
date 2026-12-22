@@ -76,6 +76,7 @@
       </svg>
       <h2>Ở bảo tàng</h2>
       <p id="context">Bắt đầu bài xin phép chụp ảnh trên điện thoại.</p>
+      <p id="receipt" class="caption" role="status" hidden></p>
     </aside>
     <section>
       <form id="pair">
@@ -131,8 +132,17 @@
           <p>Xin lỗi, ở đây không được dùng đèn flash.</p>
         </div>
         <p id="result"></p>
-        <p>Thử tiếp trên điện thoại với bài ôn 〜てもいい.</p>
         <button id="finish">Xong</button>
+        <details id="compare">
+          <summary>Phân biệt ba cách nói khi chụp ảnh</summary>
+          <p class="caption">Chọn một câu mẫu để thử mô hình trên máy tính. Chỉ mã mẫu được gửi qua kết nối cục bộ.</p>
+          <div id="choices" role="group" aria-label="Chọn câu mẫu"></div>
+          <div role="status" aria-live="polite">
+            <p id="explanation"></p>
+            <p class="caption" id="source"></p>
+          </div>
+        </details>
+        <p class="caption">Bạn có thể ôn 〜てもいい trên điện thoại.</p>
       </div>
       <p id="message" role="status" aria-live="polite"></p>
     </section>
