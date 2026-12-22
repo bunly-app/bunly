@@ -7,6 +7,15 @@ try {
     $pin = (Get-Content -Raw '.flutter-version').Trim()
     $sdk = Get-Content -Raw (Join-Path $env:FLUTTER_ROOT 'bin/cache/flutter.version.json') | ConvertFrom-Json
     if ($sdk.frameworkVersion -ne $pin) { throw "Expected Flutter $pin" }
+    # Flutter normally injects these ignored files during flutter build.
+    # Direct Gradle builds on a fresh clone need the same pinned wrapper.
+    $wrapper = Join-Path $env:FLUTTER_ROOT 'bin/cache/artifacts/gradle_wrapper'
+    foreach ($file in 'gradlew.bat', 'gradle/wrapper/gradle-wrapper.jar') {
+        $destination = Join-Path 'android' $file
+        if (!(Test-Path -LiteralPath $destination)) {
+            Copy-Item -LiteralPath (Join-Path $wrapper $file) -Destination $destination
+        }
+    }
     $output = New-Item -ItemType Directory -Force -Path 'build/bunly-a11'
     $java = New-Item -ItemType Directory -Force -Path "$output/java/io/flutter/plugins"
     # Exclude the development-only integration_test plugin in this copy.
