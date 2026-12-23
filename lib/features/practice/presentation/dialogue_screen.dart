@@ -2,7 +2,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+import '../../../app/bunly_theme.dart';
 import '../../../app/providers.dart';
+import '../../analysis/domain/ai_coach.dart';
+import '../../analysis/domain/grammar_analysis.dart';
 import '../../grammar/presentation/listen_button.dart';
 import '../../settings/domain/japanese_packs.dart';
 import '../domain/dialogue.dart';
@@ -35,6 +39,7 @@ class DialogueScreen extends ConsumerStatefulWidget {
 }
 
 class _DialogueState extends ConsumerState<DialogueScreen> {
+  static const _uuid = Uuid();
   final field = TextEditingController(), scroll = ScrollController();
   late final mic = ref.read(speakTurnProvider);
   final answers = <String>[];
@@ -49,6 +54,9 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
   CoachTone? reaction;
   int session = 0;
   List<String> tiles = [];
+  bool _loadingAiHint = false;
+  DialogueHintResult? _aiHint;
+  String? _aiHintError;
   @override
   void initState() {
     super.initState();
@@ -60,6 +68,9 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
     message = null;
     reaction = null;
     showAnswer = false;
+    _loadingAiHint = false;
+    _aiHint = null;
+    _aiHintError = null;
     field.clear();
     tiles = [...?turn?.pieces]..shuffle();
     if (tiles.length > 1 && tiles.join() == turn?.pieces.join()) {
@@ -155,6 +166,37 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
         message = 'Kiểm tra câu vừa nghe rồi nhấn Trả lời.';
       }
     });
+  }
+
+  Future<void> _requestAiHint(Exchange line) async {
+    final useCase = ref.read(getDialogueHintProvider);
+    if (useCase == null || _loadingAiHint) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _loadingAiHint = true;
+      _aiHintError = null;
+    });
+    try {
+      final result = await useCase(
+        requestId: _uuid.v4(),
+        sceneTitle: scene.title,
+        goalVi: line.goal,
+        promptJa: line.prompt,
+        promptVi: line.subtitle,
+        sampleJa: line.sample,
+        learnerAttempt: field.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() => _aiHint = result);
+    } on AnalysisException catch (e) {
+      if (!mounted) return;
+      setState(() => _aiHintError = e.message ?? 'Chưa thể gợi ý lúc này.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _aiHintError = 'Chưa thể kết nối trợ lý AI lúc này.');
+    } finally {
+      if (mounted) setState(() => _loadingAiHint = false);
+    }
   }
 
   void cancel() {
@@ -419,6 +461,115 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                         detail: reaction == CoachTone.retry ? message : null,
                         tone: reaction ?? CoachTone.hint,
                       ),
+                    ],
+                    if (ref.watch(getDialogueHintProvider) != null &&
+                        (message != null ||
+                            field.text.trim().isNotEmpty ||
+                            _aiHint != null)) ...[
+                      const SizedBox(height: 6),
+                      if (_aiHint case final hint?)
+                        Container(
+                          key: const ValueKey('dialogue-ai-hint-card'),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: BunlyTones.of(
+                                context,
+                              ).subtleBorder.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Gợi ý cách nói tự nhiên',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              SelectableText(
+                                hint.feedbackVi,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  height: 1.45,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: BunlyTones.of(
+                                    context,
+                                  ).primaryFixed.withValues(alpha: 0.25),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SelectableText(
+                                      hint.suggestedJa,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            locale: const Locale('ja'),
+                                          ),
+                                    ),
+                                    if (hint.readingNoteVi.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      SelectableText(
+                                        hint.readingNoteVi,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        TextButton.icon(
+                          key: const ValueKey('dialogue-ai-hint-btn'),
+                          onPressed: _loadingAiHint
+                              ? null
+                              : () => _requestAiHint(line),
+                          icon: _loadingAiHint
+                              ? const SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.auto_awesome_outlined,
+                                  size: 18,
+                                ),
+                          label: Text(
+                            _loadingAiHint
+                                ? 'Đang gợi ý…'
+                                : 'Nhờ AI gợi ý cách nói tự nhiên',
+                          ),
+                        ),
+                      if (_aiHintError != null) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: colors.errorContainer,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            _aiHintError!,
+                            style: TextStyle(color: colors.onErrorContainer),
+                          ),
+                        ),
+                      ],
                     ],
                     const SizedBox(height: 8),
                     FilledButton(

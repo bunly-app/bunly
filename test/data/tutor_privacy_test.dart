@@ -33,6 +33,7 @@ void main() {
       expect(c.read(learningSyncProvider), isNull);
       expect(c.read(practiceSyncProvider), isNull);
       expect(c.read(grammarAnalysisRepositoryProvider), isNull);
+      expect(c.read(aiCoachRepositoryProvider), isNull);
       expect(c.read(sceneBridgeProvider), isNull);
       expect(
         (c.read(practiceStorageRepositoryProvider)

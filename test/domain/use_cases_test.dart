@@ -127,6 +127,37 @@ void main() {
     );
     expect(() => AppConfig.parse(mode: 'typo'), throwsArgumentError);
   });
+  test(
+    'connected config gates cloud analysis and learning sync behind explicit opt-in flags',
+    () {
+      final defaultConnected = AppConfig.parse(
+        mode: 'connected',
+        url: 'https://example.supabase.co',
+        key: 'anon-key',
+      );
+      expect(defaultConnected.connected, isTrue);
+      expect(defaultConnected.cloudAnalysisEnabled, isFalse);
+      expect(defaultConnected.syncLearning, isFalse);
+
+      final cloudOptIn = AppConfig.parse(
+        mode: 'connected',
+        url: 'https://example.supabase.co',
+        key: 'anon-key',
+        enableCloudAnalysis: true,
+        enableSyncLearning: true,
+      );
+      expect(cloudOptIn.cloudAnalysisEnabled, isTrue);
+      expect(cloudOptIn.syncLearning, isTrue);
+
+      final demoIgnored = AppConfig.parse(
+        mode: 'demo',
+        enableCloudAnalysis: true,
+        enableSyncLearning: true,
+      );
+      expect(demoIgnored.cloudAnalysisEnabled, isFalse);
+      expect(demoIgnored.syncLearning, isFalse);
+    },
+  );
   test('search applies query, level and category together', () async {
     final search = SearchGrammar(MemoryGrammar());
     expect(
