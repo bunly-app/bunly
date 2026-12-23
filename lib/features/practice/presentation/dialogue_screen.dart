@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../grammar/presentation/listen_button.dart';
+import '../../settings/domain/japanese_packs.dart';
 import '../domain/dialogue.dart';
 import 'echo_sheet.dart';
 import 'frog_coach.dart';
@@ -164,6 +165,17 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(
+      japanesePacksControllerProvider.select((s) => s.speech.isReady),
+      (prev, next) {
+        if (next && prev != true) {
+          unawaited(checkMic());
+        }
+      },
+    );
+    final speechPack = ref.watch(
+      japanesePacksControllerProvider.select((s) => s.speech),
+    );
     final theme = Theme.of(context), colors = theme.colorScheme;
     final line = turn;
     final total = scene.turns.length;
@@ -413,9 +425,22 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                         child: const Text('Xem câu mẫu'),
                       ),
                     EchoButton(line.sample, line.goal),
+                    if (!hasMic && speechPack.canRetry)
+                      TextButton(
+                        onPressed: () => unawaited(
+                          ref
+                              .read(japanesePacksControllerProvider.notifier)
+                              .retryPack(JapanesePackKind.speech),
+                        ),
+                        child: const Text(
+                          'Thử tải lại gói nhận giọng tiếng Nhật',
+                        ),
+                      ),
                     Text(
                       hasMic
                           ? 'Mic theo lượt trên máy · Đối chiếu theo mẫu'
+                          : speechPack.isWorking
+                          ? 'Đang tự động cài gói nhận giọng tiếng Nhật trên máy${speechPack.progress != null ? ' (${(speechPack.progress!.clamp(0.0, 1.0) * 100).round()}%)' : ''}…'
                           : audio && japanese != null
                           ? 'Máy chưa có nhận dạng giọng ngoại tuyến. Bạn có thể thu và tự nghe lại.'
                           : 'Luyện theo mẫu · Không lưu câu trả lời',

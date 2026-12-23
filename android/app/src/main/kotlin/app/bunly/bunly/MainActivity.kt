@@ -21,8 +21,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        SpeechPackInstaller.getInstance(applicationContext).setProgressListener(null)
         japanese.destroy()
-        ink.close()
+        ink.destroy()
         super.onDestroy()
     }
 
@@ -37,12 +38,24 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        val progressChannel = MethodChannel(messenger, "app.bunly.bunly/speech_progress")
+        SpeechPackInstaller.getInstance(applicationContext).setProgressListener { progress, stage ->
+            runOnUiThread {
+                if (!isDestroyed) {
+                    progressChannel.invokeMethod(
+                        "progress",
+                        mapOf("progress" to progress, "stage" to stage),
+                    )
+                }
+            }
+        }
         MethodChannel(messenger, "app.bunly.bunly/echo").setMethodCallHandler(echo)
         MethodChannel(messenger, "app.bunly.bunly/samples").setMethodCallHandler(samples)
         MethodChannel(messenger, "app.bunly.bunly/ink").setMethodCallHandler(ink)
         MethodChannel(messenger, "app.bunly.bunly/speech").setMethodCallHandler { call, result ->
             val ja = call.argument<String>("locale") == "ja-JP"
             when {
+                call.method == "installJapanese" -> japanese.install(result)
                 call.method == "checkJapanesePermission" -> japanese.checkPermission(result)
                 call.method == "stopJapanese" -> {
                     japanese.stop()

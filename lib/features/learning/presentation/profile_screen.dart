@@ -9,6 +9,7 @@ import '../../settings/domain/app_settings_repository.dart';
 import '../domain/personal_repository.dart';
 import 'learning_widgets.dart';
 import '../../settings/presentation/companion_screen.dart';
+import '../../settings/presentation/japanese_packs_ui.dart';
 import '../../settings/presentation/frog.dart';
 import '../../settings/domain/companion.dart';
 
@@ -274,6 +275,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
+                  const JapanesePacksSection(),
                   LearningSection(
                     children: [
                       Row(

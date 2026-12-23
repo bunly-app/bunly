@@ -6,6 +6,7 @@ import '../features/learning/presentation/notebook_screen.dart';
 import '../features/learning/presentation/profile_screen.dart';
 import '../features/learning/presentation/progress_screen.dart';
 import '../features/learning/presentation/sync_banner.dart';
+import '../features/settings/presentation/japanese_packs_ui.dart';
 
 import 'bunly_brand.dart';
 import 'providers.dart';
@@ -109,6 +110,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               child: Column(
                 children: [
                   if (syncLearning) const SyncBanner(),
+                  const JapanesePacksBanner(),
                   Expanded(
                     child: IndexedStack(
                       index: selected,
