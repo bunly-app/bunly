@@ -1,5 +1,7 @@
 # Bunly
 
+**Demo Android có LLM (3 phút 56 giây)** — [Tải video MP4](https://raw.githubusercontent.com/bunly-app/bunly/dev/documents/demo/Bunly-LLM.mp4) hoặc mở [trình phát 14 chương](documents/demo/Xem-Bunly-LLM.html) sau khi tải cả thư mục [documents/demo](documents/demo). Giữ hai tệp cùng thư mục rồi mở HTML bằng Chrome hoặc Edge. Đoạn 00:15–00:30 ghi lại phản hồi trực tuyến của Cốm qua Supabase. Các đoạn còn lại dùng dữ liệu thử cục bộ.
+
 > **Android 0.5.0-preview.1** · [Trạng thái, demo 90 giây và hướng dẫn bàn giao](BUNLY-STATE.md) · [Tải APK thử nghiệm ARMv7](https://github.com/bunly-app/bunly/releases/tag/android-0.5.0-preview.1). Bản này lưu bài học trên máy. Các mô tả M2 và luồng đồng bộ bên dưới thuộc mốc trước.
 
 **Bunly** là dự án ứng dụng đa nền tảng giúp người Việt học và tra cứu ngữ pháp tiếng Nhật từ nội dung thực tế.
