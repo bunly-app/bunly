@@ -78,7 +78,7 @@ Trạng thái: **Todo → Doing → Review → Verified → Integrated**. Blocke
 | Backend/service | Chuẩn bị tài khoản/config/secret, target và chi phí; vận hành bản giao | Review RLS/API/idempotency/race/conflict | Kiểm tra hành vi email/quota/offline trên app |
 | Release | Chốt SHA, build/sign, URL, evidence và danh sách tồn | Xác nhận kiểm tra kỹ thuật, giới hạn | UAT thiết bị, quay demo, đối chiếu báo cáo với chức năng thật |
 
-Theo AGENTS.md, commit nhánh hiện tại dùng identity `Vcoch27 <hoangtungmy123@gmail.com>`; không rewrite commit hoặc thêm Codex co-author. Tác vụ soạn kế hoạch này chưa tạo commit. Các nhánh/PR của thành viên sau bàn giao tuân theo quy ước repo được thống nhất, không giả danh người khác.
+Mỗi thành viên dùng tên và email Git của mình khi tạo commit mới. Trước khi commit, kiểm tra bằng `git var GIT_AUTHOR_IDENT` và `git var GIT_COMMITTER_IDENT`. Để GitHub nhận đúng tài khoản, dùng email đã liên kết với tài khoản hoặc địa chỉ noreply của chính mình. Khi áp dụng commit của đồng đội, giữ nguyên tác giả gốc. Không ép cả nhóm dùng chung danh tính, viết lại lịch sử hay thêm Codex làm đồng tác giả.
 
 ## 6. Việc cần người sở hữu cung cấp khi bắt đầu tích hợp thật
 

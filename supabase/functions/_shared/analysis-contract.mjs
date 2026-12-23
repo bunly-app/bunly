@@ -116,7 +116,7 @@ export function validateAnalysisOutput(output, input, candidateIds) {
   const candidates = new Set([...candidateIds].map((id) => id.toLowerCase()));
   if (!keysAre(output, ['matches']) || !Array.isArray(output.matches)) reject('invalid_output');
   const matches = output.matches.map((match) => {
-    if (!keysAre(match, ['grammar_id'], ['span']) || typeof match.grammar_id !== 'string'
+    if (!keysAre(match, ['grammar_id'], ['span', 'context_note_vi', 'translation_vi']) || typeof match.grammar_id !== 'string'
       || !candidates.has(match.grammar_id.toLowerCase())) reject('invalid_output');
     const clean = { grammar_id: match.grammar_id.toLowerCase() };
     if (Object.hasOwn(match, 'span')) {
@@ -129,6 +129,24 @@ export function validateAnalysisOutput(output, input, candidateIds) {
         reject('invalid_output');
       }
       clean.span = Object.freeze({ start_utf16: span.start_utf16, end_utf16: span.end_utf16, text: span.text });
+    }
+    if (Object.hasOwn(match, 'context_note_vi') && match.context_note_vi !== undefined && match.context_note_vi !== null) {
+      if (typeof match.context_note_vi !== 'string' || !validUnicode(match.context_note_vi)) {
+        reject('invalid_output');
+      }
+      const trimmedNote = match.context_note_vi.trim();
+      const noteLen = [...trimmedNote].length;
+      if (noteLen < 1 || noteLen > 1200) reject('invalid_output');
+      clean.context_note_vi = trimmedNote;
+    }
+    if (Object.hasOwn(match, 'translation_vi') && match.translation_vi !== undefined && match.translation_vi !== null) {
+      if (typeof match.translation_vi !== 'string' || !validUnicode(match.translation_vi)) {
+        reject('invalid_output');
+      }
+      const trimmedTrans = match.translation_vi.trim();
+      const transLen = [...trimmedTrans].length;
+      if (transLen < 1 || transLen > 1000) reject('invalid_output');
+      clean.translation_vi = trimmedTrans;
     }
     return Object.freeze(clean);
   });

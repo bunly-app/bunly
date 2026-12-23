@@ -29,6 +29,9 @@ import '../features/grammar/domain/sample_audio.dart';
 import '../features/grammar/data/android_sample_player.dart';
 
 import '../features/analysis/data/catalog_sentence_preview.dart';
+import '../features/analysis/data/supabase_ai_coach_repository.dart';
+import '../features/analysis/data/supabase_grammar_analysis_repository.dart';
+import '../features/analysis/domain/ai_coach.dart';
 
 import '../features/analysis/domain/grammar_analysis.dart';
 import '../features/analysis/domain/sentence_preview.dart';
@@ -124,10 +127,44 @@ final listenJapaneseSpeechProvider = Provider<ListenJapaneseSpeech>(
   (ref) => ListenJapaneseSpeech(ref.watch(speechRepositoryProvider)),
 );
 
-// OCR text and learner answers must never leave the device for analysis.
-final grammarAnalysisRepositoryProvider = Provider<GrammarAnalysisRepository?>(
-  (ref) => null,
-);
+// OCR text and learner answers leave the device only when connected and explicitly opted in.
+final grammarAnalysisRepositoryProvider = Provider<GrammarAnalysisRepository?>((
+  ref,
+) {
+  if (!ref.watch(configProvider).cloudAnalysisEnabled) return null;
+  return SupabaseGrammarAnalysisRepository(Supabase.instance.client);
+});
+
+final aiCoachRepositoryProvider = Provider<AiCoachRepository?>((ref) {
+  if (!ref.watch(configProvider).cloudAnalysisEnabled) return null;
+  return SupabaseAiCoachRepository(Supabase.instance.client);
+});
+
+final evaluateLearnerSentenceProvider = Provider<EvaluateLearnerSentence?>((
+  ref,
+) {
+  final repo = ref.watch(aiCoachRepositoryProvider);
+  if (repo == null) return null;
+  return EvaluateLearnerSentence(repo);
+});
+
+final askGrammarCoachProvider = Provider<AskGrammarCoach?>((ref) {
+  final repo = ref.watch(aiCoachRepositoryProvider);
+  if (repo == null) return null;
+  return AskGrammarCoach(repo);
+});
+
+final explainPracticeMistakeProvider = Provider<ExplainPracticeMistake?>((ref) {
+  final repo = ref.watch(aiCoachRepositoryProvider);
+  if (repo == null) return null;
+  return ExplainPracticeMistake(repo);
+});
+
+final getDialogueHintProvider = Provider<GetDialogueHint?>((ref) {
+  final repo = ref.watch(aiCoachRepositoryProvider);
+  if (repo == null) return null;
+  return GetDialogueHint(repo);
+});
 
 final analyzeGrammarSentenceProvider = Provider<AnalyzeGrammarSentence?>((ref) {
   final repo = ref.watch(grammarAnalysisRepositoryProvider);

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
+import '../../../app/bunly_theme.dart';
 import '../../../app/providers.dart';
+import '../../analysis/domain/ai_coach.dart';
+import '../../analysis/domain/grammar_analysis.dart';
 import '../../analysis/domain/on_device_grammar_detector.dart';
 import '../../grammar/domain/grammar_point.dart';
 import '../../learning/presentation/learning_widgets.dart';
@@ -10,14 +14,27 @@ import '../../ocr/domain/speech_draft.dart';
 import 'frog_coach.dart';
 
 class WritingPracticeScreen extends ConsumerStatefulWidget {
-  const WritingPracticeScreen({super.key, this.voice = false});
+  const WritingPracticeScreen({super.key, this.voice = false, this.point});
   final bool voice;
+  final GrammarPoint? point;
   @override
   ConsumerState<WritingPracticeScreen> createState() =>
       _WritingPracticeScreenState();
 }
 
 class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
+  static const _uuid = Uuid();
+  static const GrammarPoint _defaultTargetPoint = GrammarPoint(
+    id: '10000000-0000-0000-0000-000000000001',
+    pattern: '〜たことがある',
+    level: 'N4',
+    category: 'experience',
+    meaning: 'Đã từng làm việc gì',
+    formula: 'Động từ thể た + ことがある',
+    usage: 'Diễn tả trải nghiệm trong quá khứ.',
+    examples: [],
+  );
+
   final input = TextEditingController();
   bool hint = false;
   bool confirmed = false;
@@ -26,6 +43,22 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
   bool listening = false;
   SpeechDraft? speechDraft;
   String? speechWarning;
+
+  bool _evaluatingAi = false;
+  WritingFeedbackResult? _aiFeedback;
+  String? _aiError;
+
+  GrammarPoint get _targetPoint => widget.point ?? _defaultTargetPoint;
+
+  String get _promptText => widget.point != null
+      ? 'Đặt câu diễn tả: ${widget.point!.meaning}'
+      : (widget.voice
+            ? 'Kể rằng bạn đã từng leo núi Phú Sĩ.'
+            : 'Tôi đã từng đi Nhật.');
+
+  String get _referenceSentence => widget.point != null
+      ? (widget.point!.examples.firstOrNull?.japanese ?? '')
+      : (widget.voice ? '富士山に登ったことがあります。' : '日本に行ったことがあります。');
 
   @override
   void dispose() {
@@ -61,7 +94,7 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
     });
     try {
       final draft = await ref.read(listenJapaneseSpeechProvider)(
-        prompt: 'Hãy kể rằng bạn đã từng leo núi Phú Sĩ.',
+        prompt: _promptText,
       );
       if (!mounted || draft == null) return;
       setState(() {
@@ -85,11 +118,42 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
     }
   }
 
+  Future<void> _evaluateWithAi() async {
+    final useCase = ref.read(evaluateLearnerSentenceProvider);
+    if (useCase == null || _evaluatingAi) return;
+    setState(() {
+      _evaluatingAi = true;
+      _aiError = null;
+    });
+    try {
+      final result = await useCase(
+        requestId: _uuid.v4(),
+        point: _targetPoint,
+        promptVi: _promptText,
+        learnerSentence: input.text.trim(),
+        referenceJa: _referenceSentence,
+        isVoice: widget.voice,
+      );
+      if (!mounted) return;
+      setState(() => _aiFeedback = result);
+    } on AnalysisException catch (e) {
+      if (!mounted) return;
+      setState(() => _aiError = e.message ?? 'Chưa thể chấm câu lúc này.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _aiError = 'Chưa thể chấm câu bằng AI lúc này.');
+    } finally {
+      if (mounted) setState(() => _evaluatingAi = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final voice = widget.voice;
     final colors = Theme.of(context).colorScheme;
     final type = Theme.of(context).textTheme;
+    final target = _targetPoint;
+    final hasAiCoach = ref.watch(evaluateLearnerSentenceProvider) != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -105,19 +169,16 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
               storageKey: voice ? 'voice-preview' : 'translation-preview',
               children: [
                 Text(
-                  'N4 · 〜たことがある',
+                  '${target.level} · ${target.pattern}',
                   style: type.labelLarge?.copyWith(color: colors.primary),
                 ),
                 const SizedBox(height: 10),
-                Text(
-                  voice
-                      ? 'Kể rằng bạn đã từng leo núi Phú Sĩ.'
-                      : 'Tôi đã từng đi Nhật.',
-                  style: type.headlineSmall,
-                ),
+                Text(_promptText, style: type.headlineSmall),
                 const SizedBox(height: 8),
                 Text(
-                  voice
+                  widget.point != null
+                      ? 'Hãy viết một câu tiếng Nhật lịch sự sử dụng mẫu ${target.pattern}.'
+                      : voice
                       ? '富士山 (ふじさん) · 登る (のぼる)'
                       : 'Kể với một người mới quen bằng tiếng Nhật lịch sự.',
                   style: type.bodyLarge,
@@ -222,7 +283,11 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
                         : () {
                             inputFocus.unfocus();
                             scroll.jumpTo(0);
-                            setState(() => confirmed = true);
+                            setState(() {
+                              confirmed = true;
+                              _aiFeedback = null;
+                              _aiError = null;
+                            });
                           },
                     icon: const Icon(Icons.compare_arrows_rounded),
                     label: const Text('Đối chiếu câu tham khảo'),
@@ -237,12 +302,12 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
                     const SizedBox(height: 8),
                     LearningSection(
                       children: [
-                        Text(
-                          'Động từ thể た + ことがあります。',
-                          style: type.titleMedium,
-                        ),
+                        Text(target.formula, style: type.titleMedium),
                         const SizedBox(height: 8),
-                        Text(voice ? '登る → 登った' : '行く → 行った'),
+                        if (widget.point != null && target.examples.isNotEmpty)
+                          Text(target.examples.first.japanese)
+                        else
+                          Text(voice ? '登る → 登った' : '行く → 行った'),
                       ],
                     ),
                   ],
@@ -258,12 +323,29 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
                   _FeedbackComparisonSection(
                     voice: voice,
                     userAnswer: input.text.trim(),
+                    targetPoint: target,
+                    referenceSentence: _referenceSentence,
+                    isCustomPoint: widget.point != null,
                   ),
+                  if (hasAiCoach) ...[
+                    const SizedBox(height: 16),
+                    _WritingAiFeedbackPanel(
+                      voice: voice,
+                      loading: _evaluatingAi,
+                      feedback: _aiFeedback,
+                      error: _aiError,
+                      onEvaluate: _evaluateWithAi,
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   FilledButton.icon(
                     onPressed: () {
                       scroll.jumpTo(0);
-                      setState(() => confirmed = false);
+                      setState(() {
+                        confirmed = false;
+                        _aiFeedback = null;
+                        _aiError = null;
+                      });
                       inputFocus.requestFocus();
                     },
                     icon: const Icon(Icons.edit_note_rounded),
@@ -284,31 +366,243 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
   }
 }
 
+class _WritingAiFeedbackPanel extends StatelessWidget {
+  const _WritingAiFeedbackPanel({
+    required this.voice,
+    required this.loading,
+    required this.feedback,
+    required this.error,
+    required this.onEvaluate,
+  });
+
+  final bool voice;
+  final bool loading;
+  final WritingFeedbackResult? feedback;
+  final String? error;
+  final VoidCallback onEvaluate;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final tones = BunlyTones.of(context);
+    final type = Theme.of(context).textTheme;
+    final data = feedback;
+
+    return LearningSection(
+      children: [
+        Row(
+          children: [
+            Icon(Icons.auto_awesome_outlined, size: 20, color: colors.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Góp ý chi tiết bằng AI',
+                style: type.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          voice
+              ? 'AI chỉ góp ý câu chữ từ bản ghi nhận giọng nói, không chấm phát âm.'
+              : 'Nhận xét tách riêng về ý nghĩa, ngữ pháp mục tiêu và độ tự nhiên.',
+          style: type.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+        ),
+        const SizedBox(height: 12),
+        if (data == null)
+          FilledButton.tonalIcon(
+            key: const ValueKey('writing-ai-evaluate-button'),
+            onPressed: loading ? null : onEvaluate,
+            icon: loading
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.auto_awesome_rounded),
+            label: Text(
+              loading ? 'Đang phân tích…' : 'Nhờ AI chấm & góp ý câu này',
+            ),
+          ),
+        if (error != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: colors.errorContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              error!,
+              style: TextStyle(color: colors.onErrorContainer),
+            ),
+          ),
+        ],
+        if (data != null) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _StatusPill(
+                label: data.meaningOk ? 'Ý nghĩa: Đạt' : 'Ý nghĩa: Cần chỉnh',
+                positive: data.meaningOk,
+              ),
+              _StatusPill(
+                label: data.grammarOk
+                    ? 'Ngữ pháp: Đúng mẫu'
+                    : 'Ngữ pháp: Chưa khớp',
+                positive: data.grammarOk,
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'Độ tự nhiên: ${data.naturalnessLabel}',
+                  style: type.labelSmall?.copyWith(
+                    color: colors.onSecondaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SelectableText(
+            data.feedbackVi,
+            style: type.bodyMedium?.copyWith(height: 1.5),
+          ),
+          if (data.issuesVi.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Điểm cần lưu ý',
+              style: type.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            for (final issue in data.issuesVi) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('• ', style: TextStyle(color: colors.primary)),
+                    Expanded(
+                      child: SelectableText(
+                        issue,
+                        style: type.bodyMedium?.copyWith(height: 1.45),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+          if (data.improvedSentenceJa.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: tones.primaryFixed.withValues(alpha: 0.28),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: colors.primary.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Câu gợi ý tự nhiên hơn',
+                    style: type.labelSmall?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    data.improvedSentenceJa,
+                    style: type.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (data.improvedNoteVi.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    SelectableText(
+                      data.improvedNoteVi,
+                      style: type.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (data.remainingQuota != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Lượt AI dự phòng còn lại hôm nay: ${data.remainingQuota}',
+              style: type.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.label, required this.positive});
+  final String label;
+  final bool positive;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final tones = BunlyTones.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: positive ? tones.primaryFixed : colors.tertiaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: positive ? tones.onPrimaryFixed : colors.onTertiaryContainer,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
 class _FeedbackComparisonSection extends StatelessWidget {
   const _FeedbackComparisonSection({
     required this.voice,
     required this.userAnswer,
+    required this.targetPoint,
+    required this.referenceSentence,
+    required this.isCustomPoint,
   });
   final bool voice;
   final String userAnswer;
-
-  static const GrammarPoint _targetPoint = GrammarPoint(
-    id: '10000000-0000-0000-0000-000000000001',
-    pattern: '〜たことがある',
-    level: 'N4',
-    category: 'experience',
-    meaning: 'Đã từng làm việc gì',
-    formula: 'Động từ thể た + ことがある',
-    usage: 'Diễn tả trải nghiệm trong quá khứ.',
-    examples: [],
-  );
+  final GrammarPoint targetPoint;
+  final String referenceSentence;
+  final bool isCustomPoint;
 
   @override
   Widget build(BuildContext context) {
     final type = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
     final match = const OnDeviceGrammarDetector()
-        .detect(userAnswer, [_targetPoint])
+        .detect(userAnswer, [targetPoint])
         .matches
         .firstOrNull;
     return LearningSection(
@@ -327,7 +621,9 @@ class _FeedbackComparisonSection extends StatelessWidget {
         Semantics(
           liveRegion: true,
           child: Text(
-            match == null ? 'Chưa thấy 〜たことがある' : 'Khớp 〜たことがある',
+            match == null
+                ? 'Chưa thấy ${targetPoint.pattern}'
+                : 'Khớp ${targetPoint.pattern}',
             style: type.labelLarge?.copyWith(
               color: match == null ? colors.onSurfaceVariant : colors.primary,
             ),
@@ -337,32 +633,41 @@ class _FeedbackComparisonSection extends StatelessWidget {
           const SizedBox(height: 4),
           Text('「${span.text}」', style: type.bodyLarge),
         ],
-        const Divider(height: 28),
-        Text('Câu tham khảo', style: type.labelLarge),
-        const SizedBox(height: 6),
-        SelectableText(
-          voice ? '富士山に登ったことがあります。' : '日本に行ったことがあります。',
-          style: type.titleLarge,
-        ),
+        if (referenceSentence.isNotEmpty) ...[
+          const Divider(height: 28),
+          Text('Câu tham khảo', style: type.labelLarge),
+          const SizedBox(height: 6),
+          SelectableText(referenceSentence, style: type.titleLarge),
+        ],
         const SizedBox(height: 12),
         Text('Tự kiểm tra', style: type.titleMedium),
         const SizedBox(height: 8),
-        Text(
-          voice
-              ? '1. Bạn đã kể việc từng leo núi Phú Sĩ chưa?'
-              : '1. Bạn đã kể việc từng đến Nhật chưa? Có thể dùng 日本へ thay cho 日本に.',
-        ),
-        const SizedBox(height: 6),
-        Text(
-          voice
-              ? '2. Chia 登る thành 登った trước ことがあります。'
-              : '2. Chia 行く thành 行った trước ことがあります。',
-        ),
-        const SizedBox(height: 6),
-        const Text('3. Đuôi ます giữ giọng lịch sự với người mới quen.'),
+        if (isCustomPoint) ...[
+          Text('1. Công thức: ${targetPoint.formula}'),
+          const SizedBox(height: 6),
+          Text('2. Ý nghĩa: ${targetPoint.meaning}'),
+          if (targetPoint.usage.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text('3. Lưu ý: ${targetPoint.usage}'),
+          ],
+        ] else ...[
+          Text(
+            voice
+                ? '1. Bạn đã kể việc từng leo núi Phú Sĩ chưa?'
+                : '1. Bạn đã kể việc từng đến Nhật chưa? Có thể dùng 日本へ thay cho 日本に.',
+          ),
+          const SizedBox(height: 6),
+          Text(
+            voice
+                ? '2. Chia 登る thành 登った trước ことがあります。'
+                : '2. Chia 行く thành 行った trước ことがあります。',
+          ),
+          const SizedBox(height: 6),
+          const Text('3. Đuôi ます giữ giọng lịch sự với người mới quen.'),
+        ],
         const SizedBox(height: 12),
         Text(
-          'Bunly chỉ tìm mẫu ngữ pháp. Bạn tự so sánh ý nghĩa và cách diễn đạt.',
+          'Bunly chỉ tìm mẫu ngữ pháp trên máy. Bạn tự so sánh ý nghĩa và cách diễn đạt.',
           style: type.bodySmall?.copyWith(color: colors.onSurfaceVariant),
         ),
       ],

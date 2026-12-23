@@ -4,6 +4,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/bunly_theme.dart';
 import '../../../app/providers.dart';
+import '../../analysis/domain/ai_coach.dart';
+import '../../analysis/domain/grammar_analysis.dart';
 import '../../learning/domain/note.dart';
 import '../../learning/presentation/learning_controls.dart';
 import '../../learning/presentation/learning_widgets.dart';
@@ -244,6 +246,10 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                   label: const Text('Luyện tập mẫu này'),
                 ),
               ],
+              if (ref.watch(askGrammarCoachProvider) != null) ...[
+                const SizedBox(height: 16),
+                _GrammarAiCoachCard(point: point),
+              ],
               const SizedBox(height: 16),
               LearningSection(
                 children: [
@@ -389,34 +395,54 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                                 ),
                               ),
                               clipBehavior: Clip.antiAlias,
-                              child: ListTile(
-                                title: Text(note.content),
-                                trailing: Wrap(
-                                  spacing: 2,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  14,
+                                  14,
+                                  6,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
-                                    IconButton(
-                                      tooltip: 'Sửa ghi chú',
-                                      icon: const Icon(Icons.edit_outlined),
-                                      onPressed:
-                                          save.isLoading || mutation.isLoading
-                                          ? null
-                                          : () => setState(() {
-                                              editingId = note.id;
-                                              content.text = note.content;
-                                            }),
+                                    SelectableText(
+                                      note.content,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(height: 1.5),
                                     ),
-                                    IconButton(
-                                      tooltip: 'Xóa ghi chú',
-                                      icon: const Icon(Icons.delete_outline),
-                                      onPressed:
-                                          save.isLoading || mutation.isLoading
-                                          ? null
-                                          : () async {
-                                              final confirmed =
-                                                  await showDialog<bool>(
-                                                    context: context,
-                                                    builder: (context) =>
-                                                        AlertDialog(
+                                    const SizedBox(height: 6),
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        IconButton(
+                                          tooltip: 'Sửa ghi chú',
+                                          icon: const Icon(Icons.edit_outlined),
+                                          onPressed:
+                                              save.isLoading ||
+                                                  mutation.isLoading
+                                              ? null
+                                              : () => setState(() {
+                                                  editingId = note.id;
+                                                  content.text = note.content;
+                                                }),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Xóa ghi chú',
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                          ),
+                                          onPressed:
+                                              save.isLoading ||
+                                                  mutation.isLoading
+                                              ? null
+                                              : () async {
+                                                  final confirmed =
+                                                      await showDialog<bool>(
+                                                        context: context,
+                                                        builder: (context) => AlertDialog(
                                                           title: const Text(
                                                             'Xóa ghi chú?',
                                                           ),
@@ -446,28 +472,31 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                                                             ),
                                                           ],
                                                         ),
-                                                  );
-                                              if (confirmed == true &&
-                                                  context.mounted) {
-                                                final deleted = await ref
-                                                    .read(
-                                                      learningControllerProvider
-                                                          .notifier,
-                                                    )
-                                                    .perform(
-                                                      (u) =>
-                                                          u.deleteNote(note.id),
-                                                    );
-                                                if (mounted &&
-                                                    deleted &&
-                                                    editingId == note.id) {
-                                                  setState(() {
-                                                    editingId = null;
-                                                    content.clear();
-                                                  });
-                                                }
-                                              }
-                                            },
+                                                      );
+                                                  if (confirmed == true &&
+                                                      context.mounted) {
+                                                    final deleted = await ref
+                                                        .read(
+                                                          learningControllerProvider
+                                                              .notifier,
+                                                        )
+                                                        .perform(
+                                                          (u) => u.deleteNote(
+                                                            note.id,
+                                                          ),
+                                                        );
+                                                    if (mounted &&
+                                                        deleted &&
+                                                        editingId == note.id) {
+                                                      setState(() {
+                                                        editingId = null;
+                                                        content.clear();
+                                                      });
+                                                    }
+                                                  }
+                                                },
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),
@@ -485,6 +514,274 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _GrammarAiCoachCard extends ConsumerStatefulWidget {
+  const _GrammarAiCoachCard({required this.point});
+  final GrammarPoint point;
+
+  @override
+  ConsumerState<_GrammarAiCoachCard> createState() =>
+      _GrammarAiCoachCardState();
+}
+
+class _GrammarAiCoachCardState extends ConsumerState<_GrammarAiCoachCard> {
+  static const _uuid = Uuid();
+  static const _quickPrompts = [
+    'Khác gì mẫu dễ nhầm?',
+    'Thêm 2 ví dụ giao tiếp',
+    'Lỗi hay gặp khi dùng mẫu này',
+  ];
+
+  final _input = TextEditingController();
+  bool _loading = false;
+  bool _savedNote = false;
+  String? _error;
+  GrammarQaResult? _result;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _ask(String question, {String learnerSentence = ''}) async {
+    final useCase = ref.read(askGrammarCoachProvider);
+    if (useCase == null || _loading) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _loading = true;
+      _error = null;
+      _savedNote = false;
+    });
+    try {
+      final response = await useCase(
+        requestId: _uuid.v4(),
+        point: widget.point,
+        questionVi: question,
+        learnerSentence: learnerSentence,
+      );
+      if (!mounted) return;
+      setState(() => _result = response);
+    } on AnalysisException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message ?? 'Chưa thể hỏi trợ lý AI lúc này.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Chưa thể kết nối trợ lý AI lúc này.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _submitInput() async {
+    final raw = _input.text.trim();
+    if (raw.isEmpty) return;
+    final hasJapanese = RegExp(r'[\u3040-\u30ff\u4e00-\u9fff]').hasMatch(raw);
+    if (hasJapanese) {
+      await _ask(
+        'Kiểm tra câu tiếng Nhật của mình có dùng đúng mẫu ${widget.point.pattern} không và giải thích chi tiết.',
+        learnerSentence: raw,
+      );
+    } else {
+      await _ask(raw);
+    }
+  }
+
+  Future<void> _saveToNotes(GrammarQaResult qa) async {
+    final parts = <String>[
+      qa.answerVi,
+      if (qa.examples.isNotEmpty)
+        qa.examples.map((e) => '${e.japanese}\n${e.vietnamese}').join('\n\n'),
+      if (qa.tipVi.isNotEmpty) 'Mẹo: ${qa.tipVi}',
+    ];
+    final combined = parts.join('\n\n').trim();
+    final safeText = combined.length > 2000
+        ? combined.substring(0, 2000)
+        : combined;
+    final ok = await ref
+        .read(noteControllerProvider.notifier)
+        .save(
+          Note(
+            id: _uuid.v4(),
+            grammarId: widget.point.id,
+            content: safeText,
+            updatedAt: DateTime.now().toUtc(),
+          ),
+        );
+    if (mounted && ok) setState(() => _savedNote = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final tones = BunlyTones.of(context);
+    final type = Theme.of(context).textTheme;
+    final qa = _result;
+
+    return LearningSection(
+      children: [
+        Row(
+          children: [
+            Icon(Icons.auto_awesome_outlined, size: 20, color: colors.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Đặt câu thử & Hỏi nhanh AI',
+                style: type.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Chạm gợi ý nhanh hoặc nhập câu tiếng Nhật / câu hỏi về ${widget.point.pattern}.',
+          style: TextStyle(color: colors.onSurfaceVariant),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final prompt in _quickPrompts)
+              ActionChip(
+                label: Text(prompt),
+                onPressed: _loading ? null : () => _ask(prompt),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const ValueKey('grammar-ai-input'),
+          controller: _input,
+          enabled: !_loading,
+          minLines: 1,
+          maxLines: 3,
+          maxLength: 500,
+          decoration: const InputDecoration(
+            labelText: 'Gõ câu tiếng Nhật muốn kiểm tra hoặc câu hỏi',
+            hintText: 'VD: 日本に行ったことがありますか。',
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          key: const ValueKey('grammar-ai-submit'),
+          onPressed: _loading || _input.text.trim().isEmpty
+              ? null
+              : _submitInput,
+          icon: _loading
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.send_rounded),
+          label: Text(_loading ? 'Đang trả lời…' : 'Hỏi AI'),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: colors.errorContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              _error!,
+              style: TextStyle(color: colors.onErrorContainer),
+            ),
+          ),
+        ],
+        if (qa != null) ...[
+          const SizedBox(height: 14),
+          Container(
+            key: const ValueKey('grammar-ai-answer'),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: tones.subtleBorder.withValues(alpha: 0.4),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(
+                  qa.answerVi,
+                  style: type.bodyMedium?.copyWith(height: 1.5),
+                ),
+                if (qa.examples.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Ví dụ minh họa',
+                    style: type.labelLarge?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  for (final ex in qa.examples) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SelectableText(
+                            ex.japanese,
+                            style: type.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          SelectableText(
+                            ex.vietnamese,
+                            style: type.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+                if (qa.tipVi.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: tones.primaryFixed.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: SelectableText(
+                      'Mẹo ghi nhớ: ${qa.tipVi}',
+                      style: type.bodySmall?.copyWith(
+                        color: tones.onPrimaryFixed,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  key: const ValueKey('grammar-ai-save-note'),
+                  onPressed: _savedNote ? null : () => _saveToNotes(qa),
+                  icon: Icon(
+                    _savedNote
+                        ? Icons.check_rounded
+                        : Icons.bookmark_add_outlined,
+                  ),
+                  label: Text(
+                    _savedNote ? 'Đã lưu vào ghi chú' : 'Lưu vào ghi chú',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -74,11 +74,19 @@ class AnalysisUtf16Span {
 }
 
 class GrammarAnalysisMatch {
-  const GrammarAnalysisMatch({required this.grammarId, this.point, this.span});
+  const GrammarAnalysisMatch({
+    required this.grammarId,
+    this.point,
+    this.span,
+    this.contextNoteVi,
+    this.translationVi,
+  });
 
   final String grammarId;
   final GrammarPoint? point;
   final AnalysisUtf16Span? span;
+  final String? contextNoteVi;
+  final String? translationVi;
 }
 
 class GrammarAnalysisResult {
@@ -90,6 +98,7 @@ class GrammarAnalysisResult {
     required this.isLiveAi,
     this.onDeviceCandidatesCount = 0,
     this.latencyMs,
+    this.translationVi,
   }) : matches = List.unmodifiable(matches);
 
   final String requestId;
@@ -99,6 +108,7 @@ class GrammarAnalysisResult {
   final bool isLiveAi;
   final int onDeviceCandidatesCount;
   final int? latencyMs;
+  final String? translationVi;
 
   bool get isHybridEdgeCloud => isLiveAi && onDeviceCandidatesCount > 0;
 }
@@ -273,10 +283,23 @@ class AnalyzeGrammarSentence {
           grammarId: point.id,
           point: point,
           span: validatedSpan,
+          contextNoteVi: match.contextNoteVi,
+          translationVi: match.translationVi,
         ),
       );
     }
     stopwatch.stop();
+
+    String? resolvedTranslation = rawResult.translationVi?.trim();
+    if (resolvedTranslation == null || resolvedTranslation.isEmpty) {
+      for (final item in hydrated) {
+        final candidate = item.translationVi?.trim();
+        if (candidate != null && candidate.isNotEmpty) {
+          resolvedTranslation = candidate;
+          break;
+        }
+      }
+    }
 
     return GrammarAnalysisResult(
       requestId: rawResult.requestId,
@@ -286,6 +309,9 @@ class AnalyzeGrammarSentence {
       isLiveAi: rawResult.isLiveAi,
       onDeviceCandidatesCount: candidateIds.length,
       latencyMs: stopwatch.elapsedMilliseconds,
+      translationVi: resolvedTranslation == null || resolvedTranslation.isEmpty
+          ? null
+          : resolvedTranslation,
     );
   }
 }

@@ -42,6 +42,7 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
     ({
       GrammarPoint point,
       AnalysisUtf16Span? span,
+      String? contextNoteVi,
       int? confidencePercent,
       OnDeviceMatchSource? matchSource,
     })
@@ -55,6 +56,7 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
             (
               point: match.point!,
               span: match.span,
+              contextNoteVi: match.contextNoteVi,
               confidencePercent: null,
               matchSource: null,
             ),
@@ -67,6 +69,7 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
           (
             point: match.point,
             span: match.span,
+            contextNoteVi: null,
             confidencePercent: match.confidencePercent,
             matchSource: match.source,
           ),
@@ -74,7 +77,13 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
     }
     return [
       for (final point in preview.matches)
-        (point: point, span: null, confidencePercent: null, matchSource: null),
+        (
+          point: point,
+          span: null,
+          contextNoteVi: null,
+          confidencePercent: null,
+          matchSource: null,
+        ),
     ];
   }
 
@@ -276,6 +285,44 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                       ),
                     ),
                   ),
+                  if (ai?.translationVi case final translationVi?
+                      when translationVi.trim().isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      key: const ValueKey('sentence-ai-translation'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: tones.subtleBorder.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Nghĩa của câu',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: colors.secondary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          const SizedBox(height: 4),
+                          SelectableText(
+                            translationVi.trim(),
+                            style: Theme.of(
+                              context,
+                            ).textTheme.bodyLarge?.copyWith(height: 1.45),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -480,6 +527,46 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                                       fontWeight: FontWeight.w700,
                                       color: tones.onPrimaryFixed,
                                     ),
+                              ),
+                            ),
+                          ],
+                          if (entry.contextNoteVi case final contextNoteVi?
+                              when contextNoteVi.trim().isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              key: ValueKey('ai-context-note-${point.id}'),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: tones.primaryFixed.withValues(
+                                  alpha: 0.25,
+                                ),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: colors.primary.withValues(alpha: 0.22),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Trong câu này',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: colors.primary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  SelectableText(
+                                    contextNoteVi.trim(),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(height: 1.45),
+                                  ),
+                                ],
                               ),
                             ),
                           ],

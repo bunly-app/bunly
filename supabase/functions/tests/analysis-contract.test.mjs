@@ -143,3 +143,34 @@ test('empty candidate catalog allows no-match only and invalid server IDs fail c
   assert.throws(() => validateAnalysisOutput({ matches: [{ grammar_id: grammarId }] }, input, new Set()), invalid('invalid_output'));
   assert.throws(() => validateAnalysisOutput({ matches: [] }, input, new Set(['bad-id'])), TypeError);
 });
+
+test('accepts optional context_note_vi and translation_vi and rejects invalid types or overlong values', () => {
+  const valid = validateAnalysisOutput(
+    {
+      matches: [
+        {
+          grammar_id: grammarId,
+          context_note_vi: '  Diễn tả trải nghiệm đã từng xảy ra.  ',
+          translation_vi: '  Tôi đã từng đến Nhật Bản.  ',
+        },
+      ],
+    },
+    input,
+    candidates,
+  );
+  assert.equal(valid.matches[0].context_note_vi, 'Diễn tả trải nghiệm đã từng xảy ra.');
+  assert.equal(valid.matches[0].translation_vi, 'Tôi đã từng đến Nhật Bản.');
+
+  for (const badMatch of [
+    { grammar_id: grammarId, context_note_vi: 123 },
+    { grammar_id: grammarId, context_note_vi: '   ' },
+    { grammar_id: grammarId, context_note_vi: 'a'.repeat(1201) },
+    { grammar_id: grammarId, translation_vi: [] },
+    { grammar_id: grammarId, translation_vi: 'b'.repeat(1001) },
+  ]) {
+    assert.throws(
+      () => validateAnalysisOutput({ matches: [badMatch] }, input, candidates),
+      invalid('invalid_output'),
+    );
+  }
+});
