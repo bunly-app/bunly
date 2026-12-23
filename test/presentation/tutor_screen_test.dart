@@ -348,6 +348,7 @@ void main() {
       await t.pumpAndSettle();
       final send = find.byKey(const ValueKey('tutor-submit'));
       await t.ensureVisible(send);
+      await t.pumpAndSettle();
       await t.tap(send);
       await t.tap(send);
       await t.pump();
@@ -358,6 +359,7 @@ void main() {
       expect(find.text('映画を見たいです'), findsOneWidget);
       expect(find.textContaining('Chưa lưu được tiến độ'), findsOneWidget);
       await t.ensureVisible(send);
+      await t.pumpAndSettle();
       await t.tap(send);
       await t.pumpAndSettle();
       expect(memory.stage, TutorStage.cafe);

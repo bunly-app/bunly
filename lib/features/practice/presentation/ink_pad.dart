@@ -194,46 +194,56 @@ class _InkPadState extends ConsumerState<InkPad> {
         japanesePacksControllerProvider.select((s) => s.handwriting),
       );
       if (!ready && !pack.isReady) {
-        return Column(
-          children: [
-            if (pack.isWorking)
-              const LinearProgressIndicator()
-            else
-              TextButton(
-                onPressed: () => unawaited(
-                  ref
-                      .read(japanesePacksControllerProvider.notifier)
-                      .retryPack(JapanesePackKind.handwriting),
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            children: [
+              if (pack.isWorking)
+                const LinearProgressIndicator()
+              else
+                TextButton(
+                  onPressed: () => unawaited(
+                    ref
+                        .read(japanesePacksControllerProvider.notifier)
+                        .retryPack(JapanesePackKind.handwriting),
+                  ),
+                  child: const Text('Tải gói viết tay tiếng Nhật'),
                 ),
-                child: const Text('Tải gói viết tay tiếng Nhật'),
+              const SizedBox(height: 8),
+              Text(
+                pack.isWorking
+                    ? 'Đang tự động cài gói viết tay tiếng Nhật…'
+                    : (pack.errorMessage ?? 'Nét viết được xử lý trên máy.'),
+                textAlign: TextAlign.center,
               ),
-            Text(
-              pack.isWorking
-                  ? 'Đang tự động cài gói viết tay tiếng Nhật…'
-                  : (pack.errorMessage ?? 'Nét viết được xử lý trên máy.'),
-            ),
-          ],
+            ],
+          ),
         );
       }
     } else if (!ready) {
-      return Column(
-        children: [
-          if (busy)
-            const LinearProgressIndicator()
-          else
-            TextButton(
-              onPressed: () => prepare('download'),
-              child: const Text('Tải gói viết tay tiếng Nhật'),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          children: [
+            if (busy)
+              const LinearProgressIndicator()
+            else
+              TextButton(
+                onPressed: () => prepare('download'),
+                child: const Text('Tải gói viết tay tiếng Nhật'),
+              ),
+            const SizedBox(height: 8),
+            Text(
+              error ??
+                  (busy
+                      ? (downloading
+                            ? 'Đang tải gói tiếng Nhật…'
+                            : 'Đang kiểm tra gói viết tay…')
+                      : 'Nét viết được xử lý trên máy.'),
+              textAlign: TextAlign.center,
             ),
-          Text(
-            error ??
-                (busy
-                    ? (downloading
-                          ? 'Đang tải gói tiếng Nhật…'
-                          : 'Đang kiểm tra gói viết tay…')
-                    : 'Nét viết được xử lý trên máy.'),
-          ),
-        ],
+          ],
+        ),
       );
     }
     return Column(
@@ -256,7 +266,12 @@ class _InkPadState extends ConsumerState<InkPad> {
                             onPressed: () => choose(candidate),
                             label: Text(
                               candidate,
-                              style: Theme.of(context).textTheme.titleLarge,
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(
+                                    color: index == 0
+                                        ? colors.onPrimaryContainer
+                                        : colors.onSurface,
+                                  ),
                             ),
                           ),
                         ),
@@ -277,6 +292,7 @@ class _InkPadState extends ConsumerState<InkPad> {
                         ),
                 ),
         ),
+        const SizedBox(height: 8),
         Listener(
           key: const ValueKey('ink-canvas'),
           behavior: HitTestBehavior.opaque,
@@ -313,7 +329,8 @@ class _InkPadState extends ConsumerState<InkPad> {
                     (_) {},
                   ),
             },
-            child: ClipRect(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
               child: ColoredBox(
                 color: colors.surfaceContainerHighest,
                 child: CustomPaint(
@@ -324,9 +341,12 @@ class _InkPadState extends ConsumerState<InkPad> {
             ),
           ),
         ),
+        const SizedBox(height: 6),
         Wrap(
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
           children: [
             IconButton(
               tooltip: 'Hoàn tác nét',

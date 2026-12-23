@@ -191,7 +191,8 @@ void main() {
     await t.pumpWidget(
       MaterialApp(home: Scaffold(body: SignComparison(streetSigns.first, '東'))),
     );
-    expect(find.textContaining('1 lần sửa'), findsOneWidget);
+    expect(find.text('Xem nội dung chuẩn trên biển'), findsOneWidget);
+    expect(find.textContaining('lần sửa'), findsNothing);
     expect(find.text('東京'), findsNothing);
     await t.tap(find.byType(ExpansionTile));
     await t.pumpAndSettle();

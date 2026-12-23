@@ -70,155 +70,159 @@ class _PracticeHistoryScreenState extends ConsumerState<PracticeHistoryScreen> {
       appBar: AppBar(
         title: Text(errorsOnly ? 'Sổ lỗi cần ôn' : 'Lịch sử bài làm'),
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: LearningPage(
-            storageKey: errorsOnly ? 'practice-errors' : 'practice-history',
-            children: [
-              if (allAttempts.isNotEmpty && errorsOnly) ...[
-                _ErrorOverviewBanner(
-                  colors: colors,
-                  tones: tones,
-                  unresolvedCount: analytics.unresolvedErrorCount,
-                  weakGroupCount: analytics.weakGrammars.length,
-                  resolvedCount: analytics.resolvedErrorCount,
-                  hasData: allAttempts.isNotEmpty,
-                ),
-                const SizedBox(height: 12),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final cat in [
-                        'Tất cả',
-                        'Chưa khắc phục',
-                        'Trắc nghiệm',
-                        'Điền khuyết',
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(cat),
-                            selected: errorCategory == cat,
-                            onSelected: (_) =>
-                                setState(() => errorCategory = cat),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (retryBankQuestions.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CuratedPracticeSessionScreen(
-                          questions: retryBankQuestions,
-                          pool: bank,
-                          catalogById: catalogById,
-                          source: PracticeSessionSource.weakMistakes,
-                        ),
-                      ),
-                    ),
-                    icon: const Icon(Icons.replay),
-                    label: Text(
-                      'Ôn lại ngay (${retryBankQuestions.length} câu chưa khắc phục)',
-                    ),
-                  ),
-                ],
-              ] else if (allAttempts.isNotEmpty) ...[
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final period in [
-                        'Hôm nay',
-                        '7 ngày qua',
-                        'Tháng này',
-                        'Tất cả',
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: FilterChip(
-                            label: Text(period),
-                            selected: range == period,
-                            onSelected: (_) => setState(() => range = period),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              if (visibleAttempts.isNotEmpty) ...[
-                for (final attempt in visibleAttempts) ...[
-                  _AttemptRecordCard(
-                    attempt: attempt,
-                    question: questionsById[attempt.questionId],
-                    grammar: catalogById[attempt.grammarId],
-                    outcome: outcomes[attempt.questionId],
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: LearningPage(
+              storageKey: errorsOnly ? 'practice-errors' : 'practice-history',
+              children: [
+                if (allAttempts.isNotEmpty && errorsOnly) ...[
+                  _ErrorOverviewBanner(
                     colors: colors,
                     tones: tones,
+                    unresolvedCount: analytics.unresolvedErrorCount,
+                    weakGroupCount: analytics.weakGrammars.length,
+                    resolvedCount: analytics.resolvedErrorCount,
+                    hasData: allAttempts.isNotEmpty,
                   ),
-                  const SizedBox(height: 10),
-                ],
-              ] else ...[
-                LearningSection(
-                  children: [
-                    const SizedBox(height: 6),
-                    Center(
-                      child: Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          color: tones.primaryFixed,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          errorsOnly ? Icons.rule_outlined : Icons.history,
-                          size: 32,
-                          color: tones.onPrimaryFixed,
-                        ),
-                      ),
+                  const SizedBox(height: 12),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final cat in [
+                          'Tất cả',
+                          'Chưa khắc phục',
+                          'Trắc nghiệm',
+                          'Điền khuyết',
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(cat),
+                              selected: errorCategory == cat,
+                              onSelected: (_) =>
+                                  setState(() => errorCategory = cat),
+                            ),
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 14),
-                    Text(
-                      allAttempts.isEmpty
-                          ? (errorsOnly
-                                ? 'Chưa có dữ liệu sổ lỗi'
-                                : 'Chưa có bài làm đã lưu')
-                          : 'Không có bài phù hợp bộ lọc',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      allAttempts.isEmpty
-                          ? errorsOnly
-                                ? 'Khi bạn làm sai một câu, mẫu cần ôn sẽ xuất hiện ở đây.'
-                                : 'Hoàn thành bài luyện để xem lại câu trả lời.'
-                          : 'Thử đổi bộ lọc để xem lại bài đã làm.',
-                      style: TextStyle(color: colors.onSurfaceVariant),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 18),
+                  ),
+                  if (retryBankQuestions.isNotEmpty) ...[
+                    const SizedBox(height: 12),
                     FilledButton.icon(
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => const PracticeSetupScreen(),
+                          builder: (_) => CuratedPracticeSessionScreen(
+                            questions: retryBankQuestions,
+                            pool: bank,
+                            catalogById: catalogById,
+                            source: PracticeSessionSource.weakMistakes,
+                          ),
                         ),
                       ),
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Mở bài luyện tập'),
+                      icon: const Icon(Icons.replay),
+                      label: Text(
+                        'Ôn lại ngay (${retryBankQuestions.length} câu chưa khắc phục)',
+                      ),
                     ),
-                    const SizedBox(height: 4),
                   ],
-                ),
+                  const SizedBox(height: 16),
+                ] else if (allAttempts.isNotEmpty) ...[
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final period in [
+                          'Hôm nay',
+                          '7 ngày qua',
+                          'Tháng này',
+                          'Tất cả',
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: FilterChip(
+                              label: Text(period),
+                              selected: range == period,
+                              onSelected: (_) => setState(() => range = period),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (visibleAttempts.isNotEmpty) ...[
+                  for (final attempt in visibleAttempts) ...[
+                    _AttemptRecordCard(
+                      attempt: attempt,
+                      question: questionsById[attempt.questionId],
+                      grammar: catalogById[attempt.grammarId],
+                      outcome: outcomes[attempt.questionId],
+                      colors: colors,
+                      tones: tones,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                ] else ...[
+                  LearningSection(
+                    children: [
+                      const SizedBox(height: 6),
+                      Center(
+                        child: Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: tones.primaryFixed,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            errorsOnly ? Icons.rule_outlined : Icons.history,
+                            size: 32,
+                            color: tones.onPrimaryFixed,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        allAttempts.isEmpty
+                            ? (errorsOnly
+                                  ? 'Chưa có dữ liệu sổ lỗi'
+                                  : 'Chưa có bài làm đã lưu')
+                            : 'Không có bài phù hợp bộ lọc',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        allAttempts.isEmpty
+                            ? errorsOnly
+                                  ? 'Khi bạn làm sai một câu, mẫu cần ôn sẽ xuất hiện ở đây.'
+                                  : 'Hoàn thành bài luyện để xem lại câu trả lời.'
+                            : 'Thử đổi bộ lọc để xem lại bài đã làm.',
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 18),
+                      FilledButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const PracticeSetupScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text('Mở bài luyện tập'),
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -424,7 +428,7 @@ class _ErrorOverviewBanner extends StatelessWidget {
       border: Border.all(color: tones.subtleBorder.withValues(alpha: 0.35)),
     ),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
           spacing: 8,

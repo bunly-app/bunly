@@ -61,11 +61,11 @@ class FrogCoach extends ConsumerWidget {
     final line = Semantics(
       liveRegion: tone != CoachTone.prompt,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
         child: Row(
           children: [
             _Reaction(pet.hat, tone, key: ValueKey((tone, text, detail))),
-            const SizedBox(width: 6),
+            const SizedBox(width: 10),
             Expanded(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -94,6 +94,7 @@ class FrogCoach extends ConsumerWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                      const SizedBox(height: 2),
                       Text(
                         text,
                         style: theme.textTheme.bodyMedium?.copyWith(

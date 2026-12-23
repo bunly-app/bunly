@@ -124,12 +124,12 @@ class _JourneyMapState extends State<JourneyMap>
           MediaQuery.textScalerOf(context).scale(16) <= 17.6;
       final height = beside
           ? widget.availableHeight.clamp(668.0, 780.0)
-          : (widget.availableHeight - 200).clamp(392.0, 580.0);
+          : (widget.availableHeight - 200).clamp(460.0, 580.0);
       final size = Size(box.maxWidth, height);
       final trail = _Trail(size, widget.chapters.length, beside: beside);
       final frogSize = beside
-          ? (size.width * .25).clamp(80.0, 104.0)
-          : (size.height * .19).clamp(74.0, 110.0);
+          ? (size.width * .25).clamp(80.0, 92.0)
+          : (size.height * .19).clamp(74.0, 100.0);
       final finished = completed == widget.chapters.length;
       final stop = trail.stops[to];
       final left = stop.dx < size.width / 2;

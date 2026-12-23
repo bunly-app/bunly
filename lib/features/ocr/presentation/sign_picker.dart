@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../domain/sign_reading.dart';
@@ -20,11 +21,7 @@ Future<int?> pickSign(BuildContext context) => showModalBottomSheet<int>(
           ),
           const SizedBox(height: 6),
           const Text('Chọn ảnh để thử nhận chữ ngay trên máy.'),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.pop(context, -2),
-            icon: const Icon(Icons.speed_outlined),
-            label: const Text('Đo OCR trên 4 ảnh'),
-          ),
+          const SizedBox(height: 12),
           for (final (i, item) in streetSigns.indexed)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -44,10 +41,27 @@ Future<int?> pickSign(BuildContext context) => showModalBottomSheet<int>(
             ),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.museum_outlined),
+            leading: Container(
+              width: 64,
+              height: 54,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(Icons.museum_outlined),
+            ),
             title: const Text('Biển mẫu ở bảo tàng'),
             onTap: () => Navigator.pop(context, -1),
           ),
+          const SizedBox(height: 8),
+          if (kDebugMode) ...[
+            TextButton.icon(
+              onPressed: () => Navigator.pop(context, -2),
+              icon: const Icon(Icons.speed_outlined, size: 18),
+              label: const Text('Đo OCR trên 4 ảnh'),
+            ),
+            const SizedBox(height: 4),
+          ],
           TextButton(
             onPressed: () async {
               final credits = await rootBundle.loadString(
@@ -89,7 +103,9 @@ class SignComparison extends StatelessWidget {
       tilePadding: EdgeInsets.zero,
       key: PageStorageKey('sign-${sign.title}-$gap'),
       title: Text(
-        gap == 0 ? 'Khớp chữ trên biển' : 'So với biển · $gap lần sửa ký tự',
+        gap == 0
+            ? 'Khớp hoàn toàn với biển gốc'
+            : 'Xem nội dung chuẩn trên biển',
       ),
       childrenPadding: const EdgeInsets.only(bottom: 12),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,10 +115,11 @@ class SignComparison extends StatelessWidget {
           locale: const Locale('ja'),
           style: Theme.of(context).textTheme.titleLarge,
         ),
+        const SizedBox(height: 6),
         Text(sign.translation),
         const SizedBox(height: 6),
         Text(
-          'Đối chiếu bản quét với toàn bộ câu mẫu, bỏ qua khoảng trắng.',
+          'Dùng để đối chiếu nhanh chữ in trên biển mẫu.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

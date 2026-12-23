@@ -107,14 +107,16 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                 label: Text('${user.dailyMinutes} phút/ngày'),
               ),
             ),
-            if (ref.watch(tutorLessonProvider) != null)
+            if (ref.watch(tutorLessonProvider) != null) ...[
               const Align(
                 alignment: Alignment.centerLeft,
                 child: JourneyButton(),
               ),
+              const SizedBox(height: 12),
+            ],
             if (ref.watch(tutorProgressProvider).valueOrNull
                 case final progress?)
-              if (progress.isNotEmpty)
+              if (progress.isNotEmpty) ...[
                 ExpansionTile(
                   title: Text(
                     'Đã vận dụng ${tutorUnits.where((unit) => progress[unit.id]?.stage == TutorStage.complete).length}/${tutorUnits.length} mẫu',
@@ -141,6 +143,8 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                         ),
                   ],
                 ),
+                const SizedBox(height: 12),
+              ],
             LearningSection(
               color: colors.secondaryContainer,
               children: [
@@ -151,6 +155,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
                     for (final all in [false, true])
                       ChoiceChip(
@@ -265,6 +270,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                   Text(
                     'Từ trước đến nay · ${total.independentCorrect}/${total.independentAnswered} câu đúng lần đầu',
                   ),
+                  const SizedBox(height: 4),
                   Text(
                     'Bỏ qua ${total.skippedCount} · Thử lại ${total.retryCount}',
                     style: Theme.of(context).textTheme.bodySmall,
@@ -310,6 +316,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                               style: Theme.of(context).textTheme.labelLarge
                                   ?.copyWith(fontWeight: FontWeight.w700),
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               'Sai lần đầu ${stat.wrongIndependentCount}/${stat.totalIndependentCount} lượt${stat.reviewState != null ? ' · ${formatSrsStageLabel(stat.reviewState!.stage)}' : ''}',
                               style: Theme.of(context).textTheme.bodySmall
@@ -318,7 +325,8 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                           ],
                         ),
                       ),
-                      if (stat.unresolvedWrongCount > 0)
+                      if (stat.unresolvedWrongCount > 0) ...[
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -337,6 +345,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                                 ),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),

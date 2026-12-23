@@ -389,6 +389,8 @@ class _RegionScreenState extends State<RegionScreen> {
         if (!mounted || preview == null) return;
         final chosen = await showModalBottomSheet<String>(
           context: context,
+          useSafeArea: true,
+          isScrollControlled: true,
           showDragHandle: true,
           builder: (ctx) => SafeArea(
             child: SingleChildScrollView(
@@ -412,6 +414,7 @@ class _RegionScreenState extends State<RegionScreen> {
                   ),
                   const SizedBox(height: 12),
                   Wrap(
+                    alignment: WrapAlignment.center,
                     spacing: 10,
                     runSpacing: 8,
                     children: [
@@ -430,6 +433,7 @@ class _RegionScreenState extends State<RegionScreen> {
                     'Bunly nhận 462 chữ in. Nếu chưa đúng, hãy khoanh lại.',
                     textAlign: TextAlign.center,
                   ),
+                  const SizedBox(height: 8),
                   TextButton(
                     onPressed: () => Navigator.pop(ctx),
                     child: const Text('Khoanh lại'),
@@ -483,125 +487,152 @@ class _RegionScreenState extends State<RegionScreen> {
   Widget build(BuildContext context) {
     final img = source;
     final filter = _filter(contrast, negative);
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Khoanh vùng chữ')),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: LayoutBuilder(
-            builder: (_, constraints) => SingleChildScrollView(
-              child: SizedBox(
-                height: math.max(
-                  constraints.maxHeight,
-                  (adjusting ? 500 : 390) +
-                      (widget.readGlyph != null ? 32 : 0) +
-                      (error == null ? 0 : 90) +
-                      MediaQuery.textScalerOf(context).scale(230),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      widget.glyphOnly
-                          ? 'Kéo khung sát một chữ in. Chọn kết quả để thay phần đã bôi đen hoặc chèn ở con trỏ.'
-                          : targets.isNotEmpty
-                          ? 'Chạm khung xanh để chọn một dòng hoặc kéo để khoanh nhiều dòng.'
-                          : widget.sign == null
-                          ? 'Kéo từ góc này sang góc đối diện để chọn một câu hoặc một cột chữ.'
-                          : widget.sign!.goal,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (widget.sign != null)
-                      Text(
-                        widget.sign!.credit,
-                        style: Theme.of(context).textTheme.bodySmall,
+      bottomNavigationBar: img == null
+          ? null
+          : SafeArea(
+              child: Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: FilledButton(
+                      onPressed: busy
+                          ? null
+                          : widget.glyphOnly
+                          ? readCharacter
+                          : accept,
+                      child: Text(
+                        busy
+                            ? 'Đang xử lý…'
+                            : widget.glyphOnly
+                            ? 'Nhận một chữ in'
+                            : 'Đọc vùng đã chọn',
                       ),
-                    const SizedBox(height: 12),
-                    Expanded(
-                      child: img == null
-                          ? Center(
-                              child: error == null
-                                  ? const CircularProgressIndicator()
-                                  : Text(error!),
-                            )
-                          : Center(
-                              child: AspectRatio(
-                                aspectRatio: img.width / img.height,
-                                child: LayoutBuilder(
-                                  builder: (_, box) {
-                                    Offset relative(Offset p) => Offset(
-                                      (p.dx / box.maxWidth).clamp(0, 1),
-                                      (p.dy / box.maxHeight).clamp(0, 1),
-                                    );
-                                    final crop = Rect.fromLTRB(
-                                      region.left * box.maxWidth,
-                                      region.top * box.maxHeight,
-                                      region.right * box.maxWidth,
-                                      region.bottom * box.maxHeight,
-                                    );
-                                    // Small printed characters can be narrower than
-                                    // Android's pan threshold. Claim short diagonal
-                                    // drags inside the image before the page scrolls.
-                                    return MediaQuery(
-                                      data: MediaQuery.of(context).copyWith(
-                                        gestureSettings:
-                                            const DeviceGestureSettings(
-                                              touchSlop: 2,
-                                            ),
-                                      ),
-                                      child: GestureDetector(
-                                        dragStartBehavior:
-                                            DragStartBehavior.down,
-                                        onTapUp: (e) =>
-                                            selectAt(relative(e.localPosition)),
-                                        onPanStart: (e) =>
-                                            anchor = relative(e.localPosition),
-                                        onPanUpdate: (e) {
-                                          if (busy || anchor == null) return;
-                                          final next = Rect.fromPoints(
-                                            anchor!,
-                                            relative(e.localPosition),
-                                          );
-                                          if (next.width * img.width >= 12 &&
-                                              next.height * img.height >= 12) {
-                                            setState(() {
-                                              if (targets.isNotEmpty) {
-                                                degrees = 0;
-                                              }
-                                              region = next;
-                                              targets = [];
-                                              error = null;
-                                            });
-                                          }
-                                        },
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            if (filter != null)
-                                              ColorFiltered(
-                                                colorFilter: filter,
-                                                child: RawImage(
-                                                  image: img,
-                                                  fit: BoxFit.fill,
-                                                ),
-                                              )
-                                            else
-                                              RawImage(
-                                                image: img,
-                                                fit: BoxFit.fill,
-                                              ),
-                                            CustomPaint(
-                                              painter: _Mask(crop, targets),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
                     ),
-                    if (img != null) ...[
+                  ),
+                ),
+              ),
+            ),
+      body: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.glyphOnly
+                    ? 'Kéo khung sát một chữ in. Chọn kết quả để thay phần đã bôi đen hoặc chèn ở con trỏ.'
+                    : targets.isNotEmpty
+                    ? 'Chạm khung xanh để chọn một dòng hoặc kéo để khoanh nhiều dòng.'
+                    : widget.sign == null
+                    ? 'Kéo từ góc này sang góc đối diện để chọn một câu hoặc một cột chữ.'
+                    : widget.sign!.goal,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (widget.sign != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  widget.sign!.credit,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              const SizedBox(height: 12),
+              Expanded(
+                child: img == null
+                    ? Center(
+                        child: error == null
+                            ? const CircularProgressIndicator()
+                            : Text(error!, textAlign: TextAlign.center),
+                      )
+                    : Center(
+                        child: AspectRatio(
+                          aspectRatio: img.width / img.height,
+                          child: LayoutBuilder(
+                            builder: (_, box) {
+                              Offset relative(Offset p) => Offset(
+                                (p.dx / box.maxWidth).clamp(0, 1),
+                                (p.dy / box.maxHeight).clamp(0, 1),
+                              );
+                              final crop = Rect.fromLTRB(
+                                region.left * box.maxWidth,
+                                region.top * box.maxHeight,
+                                region.right * box.maxWidth,
+                                region.bottom * box.maxHeight,
+                              );
+                              // Small printed characters can be narrower than
+                              // Android's pan threshold. Claim short diagonal
+                              // drags inside the image before the page scrolls.
+                              return MediaQuery(
+                                data: MediaQuery.of(context).copyWith(
+                                  gestureSettings: const DeviceGestureSettings(
+                                    touchSlop: 2,
+                                  ),
+                                ),
+                                child: GestureDetector(
+                                  dragStartBehavior: DragStartBehavior.down,
+                                  onTapUp: (e) =>
+                                      selectAt(relative(e.localPosition)),
+                                  onPanStart: (e) =>
+                                      anchor = relative(e.localPosition),
+                                  onPanUpdate: (e) {
+                                    if (busy || anchor == null) return;
+                                    final next = Rect.fromPoints(
+                                      anchor!,
+                                      relative(e.localPosition),
+                                    );
+                                    if (next.width * img.width >= 12 &&
+                                        next.height * img.height >= 12) {
+                                      setState(() {
+                                        if (targets.isNotEmpty) {
+                                          degrees = 0;
+                                        }
+                                        region = next;
+                                        targets = [];
+                                        error = null;
+                                      });
+                                    }
+                                  },
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      if (filter != null)
+                                        ColorFiltered(
+                                          colorFilter: filter,
+                                          child: RawImage(
+                                            image: img,
+                                            fit: BoxFit.fill,
+                                          ),
+                                        )
+                                      else
+                                        RawImage(image: img, fit: BoxFit.fill),
+                                      CustomPaint(
+                                        painter: _Mask(crop, targets),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+              ),
+              if (img != null) ...[
+                const SizedBox(height: 10),
+                if ((!widget.glyphOnly && widget.scan != null) ||
+                    (!widget.glyphOnly &&
+                        widget.readGlyph != null &&
+                        widget.onGlyph != null))
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
                       if (!widget.glyphOnly && widget.scan != null)
                         TextButton.icon(
                           onPressed: busy ? null : detect,
@@ -619,128 +650,139 @@ class _RegionScreenState extends State<RegionScreen> {
                           icon: const Icon(Icons.translate),
                           label: const Text('Nhận một chữ in'),
                         ),
-                      if (error != null) Text(error!),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 6,
-                        children: [
-                          TextButton(
-                            onPressed: busy
-                                ? null
-                                : () => setState(() {
-                                    region = const Rect.fromLTWH(0, 0, 1, 1);
-                                    targets = [];
-                                    error = null;
-                                    degrees = 0;
-                                    negative = contrast = false;
-                                  }),
-                            child: const Text('Cả ảnh'),
-                          ),
-                          if (widget.sign != null)
-                            TextButton(
-                              onPressed: busy ? null : () => setState(guide),
-                              child: const Text('Vùng gợi ý'),
-                            ),
-                          IconButton(
-                            tooltip: 'Xoay 90°',
-                            onPressed: busy
-                                ? null
-                                : () => setState(
-                                    () => degrees = (degrees + 90) % 360,
-                                  ),
-                            icon: const Icon(Icons.rotate_right),
-                          ),
-                          IconButton(
-                            tooltip: 'Cân chữ',
-                            onPressed: busy
-                                ? null
-                                : () => setState(() => adjusting = !adjusting),
-                            icon: const Icon(Icons.tune_rounded),
-                          ),
-                        ],
-                      ),
-                      if (adjusting) ...[
-                        Row(
-                          children: [
-                            Text('${degrees.round()}°'),
-                            Expanded(
-                              child: Slider(
-                                min: -180,
-                                max: 180,
-                                divisions: 360,
-                                value: degrees > 180 ? degrees - 360 : degrees,
-                                onChanged: busy
-                                    ? null
-                                    : (v) => setState(() => degrees = v),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Đặt thẳng',
-                              onPressed: busy
-                                  ? null
-                                  : () => setState(() => degrees = 0),
-                              icon: const Icon(Icons.refresh),
-                            ),
-                          ],
-                        ),
-                      ],
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 8,
-                        children: [
-                          FilterChip(
-                            label: const Text('Tăng tương phản'),
-                            selected: contrast,
-                            onSelected: busy
-                                ? null
-                                : (v) => setState(() {
-                                    contrast = v;
-                                    negative = false;
-                                  }),
-                          ),
-                          FilterChip(
-                            label: const Text('Đảo màu'),
-                            selected: negative,
-                            onSelected: busy
-                                ? null
-                                : (v) => setState(() {
-                                    negative = v;
-                                    contrast = false;
-                                  }),
-                          ),
-                        ],
-                      ),
-                      if (degrees != 0 || adjusting)
-                        SizedBox(
-                          height: 72,
-                          child: CustomPaint(
-                            size: const Size(double.infinity, 72),
-                            painter: _Preview(img, region, degrees, filter),
-                          ),
-                        ),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          onPressed: busy
-                              ? null
-                              : widget.glyphOnly
-                              ? readCharacter
-                              : accept,
-                          child: Text(
-                            busy
-                                ? 'Đang xử lý…'
-                                : widget.glyphOnly
-                                ? 'Nhận một chữ in'
-                                : 'Đọc vùng đã chọn',
-                          ),
-                        ),
-                      ),
                     ],
+                  ),
+                if (error != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colors.errorContainer,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      error!,
+                      style: TextStyle(color: colors.onErrorContainer),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => setState(() {
+                              region = const Rect.fromLTWH(0, 0, 1, 1);
+                              targets = [];
+                              error = null;
+                              degrees = 0;
+                              negative = contrast = false;
+                            }),
+                      child: const Text('Cả ảnh'),
+                    ),
+                    if (widget.sign != null)
+                      TextButton(
+                        onPressed: busy ? null : () => setState(guide),
+                        child: const Text('Vùng gợi ý'),
+                      ),
+                    IconButton(
+                      tooltip: 'Xoay 90°',
+                      onPressed: busy
+                          ? null
+                          : () =>
+                                setState(() => degrees = (degrees + 90) % 360),
+                      icon: const Icon(Icons.rotate_right),
+                    ),
+                    IconButton(
+                      tooltip: 'Cân chữ',
+                      onPressed: busy
+                          ? null
+                          : () => setState(() => adjusting = !adjusting),
+                      icon: const Icon(Icons.tune_rounded),
+                    ),
                   ],
                 ),
-              ),
-            ),
+                if (adjusting) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 46,
+                        child: Text(
+                          '${degrees.round()}°',
+                          textAlign: TextAlign.end,
+                        ),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          min: -180,
+                          max: 180,
+                          divisions: 360,
+                          value: degrees > 180 ? degrees - 360 : degrees,
+                          onChanged: busy
+                              ? null
+                              : (v) => setState(() => degrees = v),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Đặt thẳng',
+                        onPressed: busy
+                            ? null
+                            : () => setState(() => degrees = 0),
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 6),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    FilterChip(
+                      label: const Text('Tăng tương phản'),
+                      selected: contrast,
+                      onSelected: busy
+                          ? null
+                          : (v) => setState(() {
+                              contrast = v;
+                              negative = false;
+                            }),
+                    ),
+                    FilterChip(
+                      label: const Text('Đảo màu'),
+                      selected: negative,
+                      onSelected: busy
+                          ? null
+                          : (v) => setState(() {
+                              negative = v;
+                              contrast = false;
+                            }),
+                    ),
+                  ],
+                ),
+                if (degrees != 0 || adjusting) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      height: 72,
+                      child: CustomPaint(
+                        size: const Size(double.infinity, 72),
+                        painter: _Preview(img, region, degrees, filter),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ],
           ),
         ),
       ),

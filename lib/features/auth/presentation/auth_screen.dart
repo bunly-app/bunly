@@ -255,8 +255,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                   ),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 4,
+                                horizontal: 6,
+                                vertical: 10,
                               ),
                               child: Text(
                                 'Quên mật khẩu?',
@@ -287,19 +287,24 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       decoration: InputDecoration(
                         hintText: 'Ít nhất 8 ký tự',
                         prefixIcon: const Icon(Icons.lock_outline),
-                        suffixIcon: TextButton.icon(
-                          onPressed: () => setState(() => hidden = !hidden),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(0, 36),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                        suffixIcon: Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: TextButton.icon(
+                            onPressed: () => setState(() => hidden = !hidden),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 36),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                            ),
+                            icon: Icon(
+                              hidden
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              size: 18,
+                            ),
+                            label: Text(hidden ? 'Hiện' : 'Ẩn'),
                           ),
-                          icon: Icon(
-                            hidden
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                            size: 18,
-                          ),
-                          label: Text(hidden ? 'Hiện' : 'Ẩn'),
                         ),
                       ),
                     ),
@@ -393,6 +398,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               const SizedBox(height: 10),
                               OutlinedButton.icon(
                                 onPressed: () => _openVerification(email.text),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: colors.onErrorContainer,
+                                  side: BorderSide(
+                                    color: colors.onErrorContainer.withValues(
+                                      alpha: 0.55,
+                                    ),
+                                  ),
+                                ),
                                 icon: const Icon(
                                   Icons.mark_email_unread_outlined,
                                 ),
@@ -470,7 +483,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             : 'Tạo tài khoản mới',
                       ),
                     ),
-                    if (widget.previewMode)
+                    if (widget.previewMode) ...[
+                      const SizedBox(height: 6),
                       TextButton.icon(
                         onPressed: () => _openVerification(
                           email.text.trim().isEmpty
@@ -483,6 +497,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         ),
                         label: const Text('Xem thử xác nhận email'),
                       ),
+                    ],
                   ],
                 ),
               ),

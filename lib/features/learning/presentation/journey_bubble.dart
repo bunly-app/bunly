@@ -50,6 +50,23 @@ class JourneyBubble extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Align(
+                alignment: anchor,
+                child: Transform.translate(
+                  offset: beside ? Offset(side * 8, 0) : const Offset(0, -8),
+                  child: Transform.rotate(
+                    angle: math.pi / 4,
+                    child: ColoredBox(
+                      color: surface,
+                      child: const SizedBox.square(dimension: 16),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
           DecoratedBox(
             decoration: BoxDecoration(
               color: surface,
@@ -181,23 +198,6 @@ class JourneyBubble extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Align(
-                alignment: anchor,
-                child: Transform.translate(
-                  offset: beside ? Offset(side * 8, 0) : const Offset(0, -8),
-                  child: Transform.rotate(
-                    angle: math.pi / 4,
-                    child: ColoredBox(
-                      color: surface,
-                      child: const SizedBox.square(dimension: 16),
-                    ),
-                  ),
-                ),
               ),
             ),
           ),

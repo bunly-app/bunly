@@ -120,6 +120,7 @@ class _CheckState extends ConsumerState<SignCheckScreen> {
               ),
               const SizedBox(height: 10),
               LinearProgressIndicator(value: rows.length / count),
+              const SizedBox(height: 8),
               TextButton(
                 onPressed: interrupted
                     ? null
@@ -131,9 +132,20 @@ class _CheckState extends ConsumerState<SignCheckScreen> {
                 interrupted ? 'Đã dừng đo' : 'Kết quả đối chiếu',
                 style: theme.textTheme.titleLarge,
               ),
-              if (problem != null) Text(problem!),
-              if (rows.length != valid.length)
-                Text('${rows.length - valid.length} ảnh gặp lỗi kỹ thuật.'),
+              if (problem != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  problem!,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ],
+              if (rows.length != valid.length) ...[
+                const SizedBox(height: 6),
+                Text(
+                  '${rows.length - valid.length} ảnh gặp lỗi kỹ thuật.',
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ],
             ],
             if (valid.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -141,6 +153,7 @@ class _CheckState extends ConsumerState<SignCheckScreen> {
                 'Cả ảnh · $exactFull/${valid.length} khớp',
                 style: theme.textTheme.titleMedium,
               ),
+              const SizedBox(height: 4),
               Text(
                 'Vùng gợi ý · $exactGuide/${valid.length} khớp',
                 style: theme.textTheme.titleMedium,
@@ -150,6 +163,7 @@ class _CheckState extends ConsumerState<SignCheckScreen> {
             const Text(
               'Chạm từng ảnh để xem chữ máy đọc được. Trước mũi tên là cả ảnh, sau mũi tên là vùng đã chọn.',
             ),
+            const SizedBox(height: 12),
             for (final row in rows)
               ExpansionTile(
                 key: PageStorageKey(row.sign.title),
@@ -159,6 +173,7 @@ class _CheckState extends ConsumerState<SignCheckScreen> {
                 expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text('Câu trên biển', style: theme.textTheme.labelLarge),
+                  const SizedBox(height: 4),
                   Text(row.sign.reference, locale: const Locale('ja')),
                   for (final (name, reading) in [
                     ('Cả ảnh', row.full),
@@ -169,6 +184,7 @@ class _CheckState extends ConsumerState<SignCheckScreen> {
                       '$name · ${reading.ms} ms',
                       style: theme.textTheme.labelLarge,
                     ),
+                    const SizedBox(height: 4),
                     Text(
                       reading.failed
                           ? 'Không xử lý được ảnh'
@@ -181,7 +197,8 @@ class _CheckState extends ConsumerState<SignCheckScreen> {
                   const SizedBox(height: 12),
                 ],
               ),
-            if (!running)
+            if (!running) ...[
+              const SizedBox(height: 16),
               OutlinedButton(
                 onPressed: () {
                   setState(() {
@@ -194,6 +211,7 @@ class _CheckState extends ConsumerState<SignCheckScreen> {
                 },
                 child: const Text('Đo lại'),
               ),
+            ],
             const SizedBox(height: 10),
             Text(
               'Cả ảnh tìm đoạn gần câu đích nhất. Vùng gợi ý so toàn bộ phần đã khoanh. Đếm số ký tự cần thêm, xóa hoặc thay, bỏ qua khoảng trắng. Thời gian chỉ tính lúc đọc ảnh. Bộ mẫu nhỏ này không đại diện cho mọi ảnh.',

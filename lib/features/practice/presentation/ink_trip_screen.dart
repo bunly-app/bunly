@@ -279,9 +279,12 @@ class _InkTripState extends ConsumerState<InkTripScreen>
                       );
                     },
                   ),
+                  const SizedBox(height: 8),
                   Wrap(
                     alignment: WrapAlignment.center,
                     crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 4,
+                    runSpacing: 4,
                     children: [
                       TextButton.icon(
                         onPressed: () => setState(() {
@@ -313,6 +316,7 @@ class _InkTripState extends ConsumerState<InkTripScreen>
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
                   FilledButton.icon(
                     onPressed: ink.isEmpty || pointer != null
                         ? null
@@ -330,7 +334,9 @@ class _InkTripState extends ConsumerState<InkTripScreen>
                     tone: CoachTone.finish,
                     key: ValueKey(stop),
                   ),
+                  const SizedBox(height: 8),
                   ListenButton(stop.sentence, expanded: true),
+                  const SizedBox(height: 8),
                   Semantics(
                     liveRegion: true,
                     child: Text(
@@ -371,7 +377,8 @@ class _InkTripState extends ConsumerState<InkTripScreen>
                     ),
                     label: Text(done ? 'Xong' : 'Chặng tiếp theo'),
                   ),
-                  if (done)
+                  if (done) ...[
+                    const SizedBox(height: 10),
                     OutlinedButton.icon(
                       onPressed: () => Navigator.push(
                         context,
@@ -382,17 +389,19 @@ class _InkTripState extends ConsumerState<InkTripScreen>
                       icon: const Icon(Icons.forum_outlined),
                       label: const Text('Đối đáp trên đường đi'),
                     ),
-                  if (done)
+                    const SizedBox(height: 8),
                     TextButton(
                       onPressed: next,
                       child: const Text('Đi lại từ đầu'),
-                    )
-                  else if (!MediaQuery.disableAnimationsOf(context))
+                    ),
+                  ] else if (!MediaQuery.disableAnimationsOf(context)) ...[
+                    const SizedBox(height: 8),
                     TextButton.icon(
                       onPressed: play,
                       icon: const Icon(Icons.replay_rounded),
                       label: const Text('Xem lại chuyển động'),
                     ),
+                  ],
                 ],
               ],
             ),

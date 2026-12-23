@@ -60,14 +60,14 @@ void main() {
       Future<void> confirm() async {
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
-        await reveal(find.text('Xác nhận và đối chiếu mẫu'), 250);
-        await tester.tap(find.text('Xác nhận và đối chiếu mẫu'));
+        await reveal(find.text('Xem ngữ pháp trong câu'), 250);
+        await tester.tap(find.text('Xem ngữ pháp trong câu'));
         await tester.pumpAndSettle();
       }
 
       await confirm();
       expect(find.byType(SentenceResultScreen), findsOneWidget);
-      expect(find.text('Kết quả đối chiếu cục bộ'), findsOneWidget);
+      expect(find.text('Phân tích trên máy'), findsOneWidget);
       expect(learning.notes, isEmpty);
       await reveal(find.text('Xem chi tiết mẫu và ví dụ'), 200);
       await tester.tap(find.text('Xem chi tiết mẫu và ví dụ'));

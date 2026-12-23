@@ -183,8 +183,10 @@ class _SyncBannerState extends ConsumerState<SyncBanner>
                     ),
                   ),
                 ),
-                if (hasError)
+                if (hasError) ...[
+                  const SizedBox(width: 8),
                   Icon(Icons.refresh, size: 16, color: colors.onErrorContainer),
+                ],
               ],
             ),
           ),
