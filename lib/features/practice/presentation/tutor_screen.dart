@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+import '../../../app/bunly_theme.dart';
 import '../../../app/providers.dart';
+import '../../analysis/domain/ai_coach.dart';
+import '../../grammar/domain/grammar_point.dart';
 import '../../grammar/presentation/listen_button.dart';
 import '../../settings/domain/japanese_packs.dart';
 import '../domain/dialogue.dart';
@@ -137,6 +141,7 @@ class TutorScreen extends ConsumerStatefulWidget {
 
 class _TutorScreenState extends ConsumerState<TutorScreen>
     with WidgetsBindingObserver {
+  static const _uuid = Uuid();
   TutorUnit get unit => tutorById[widget.id]!;
   final inputFocus = FocusNode();
   final field = TextEditingController();
@@ -144,7 +149,10 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
   final padKey = GlobalKey();
   late final voice = ref.read(speakTurnProvider);
   bool voiceUsed = false;
+  bool _usedVoiceForDraft = false;
   bool checkingAccess = false;
+  bool checkingAi = false;
+  WritingFeedbackResult? _aiFeedback;
   int visibility = 0;
   int generation = 0;
   bool explained = false,
@@ -201,7 +209,18 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
     super.dispose();
   }
 
-  void insert(String words, {bool fromInk = false}) {
+  GrammarPoint _asGrammarPoint() => GrammarPoint(
+    id: unit.id,
+    pattern: unit.pattern,
+    level: unit.level,
+    category: 'tutor',
+    meaning: unit.meaning,
+    formula: unit.rule,
+    usage: unit.translation,
+    examples: [GrammarExample(unit.sample, unit.translation)],
+  );
+
+  void insert(String words, {bool fromInk = false, bool fromVoice = false}) {
     final sel = field.selection;
     final start = sel.isValid ? sel.start : field.text.length;
     final end = sel.isValid ? sel.end : start;
@@ -211,6 +230,8 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
     );
     setState(() {
       writing = fromInk;
+      _usedVoiceForDraft = fromVoice;
+      _aiFeedback = null;
       message = fromInk ? null : 'Kiểm tra câu trước khi gửi.';
     });
   }
@@ -298,7 +319,7 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
       );
       return;
     }
-    insert(words);
+    insert(words, fromVoice: true);
   }
 
   // Commit help before revealing it. Closing the route cannot reset a hint.
@@ -318,6 +339,7 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
       setState(() {
         current = stage;
         assisted = true;
+        _aiFeedback = null;
         message = hint;
         if (correction) tone = CoachTone.retry;
       });
@@ -335,7 +357,75 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
       return;
     }
     final lesson = ref.read(tutorLessonProvider)!;
+    final learnerText = field.text.trim();
     final result = unit.check(stage, field.text);
+    final evaluator = ref.read(evaluateLearnerSentenceProvider);
+
+    if (result != TutorResult.correct && evaluator != null) {
+      final submitGen = ++generation;
+      final prompt = unit.prompt(stage);
+      FocusScope.of(context).unfocus();
+      setState(() {
+        busy = true;
+        checkingAi = true;
+        _aiFeedback = null;
+        message = 'Cốm đang đọc và chấm câu của bạn…';
+        tone = CoachTone.hint;
+      });
+      try {
+        final feedback = await evaluator(
+          requestId: _uuid.v4(),
+          point: _asGrammarPoint(),
+          promptVi: '${prompt.place}: ${prompt.question}',
+          learnerSentence: learnerText,
+          referenceJa: prompt.example,
+          isVoice: _usedVoiceForDraft,
+        );
+        if (!mounted || submitGen != generation) return;
+        if (feedback.meaningOk && feedback.grammarOk) {
+          final next = repeat
+              ? (assisted || stage == TutorStage.weekend
+                    ? stage.afterHelp
+                    : TutorStage.complete)
+              : await lesson.advance(stage, id: widget.id, assisted: assisted);
+          if (!mounted || submitGen != generation) return;
+          ref.invalidate(tutorProgressProvider);
+          setState(() {
+            current = next;
+            _aiFeedback = feedback;
+            message = assisted
+                ? 'Bạn đã sửa đúng. Thử một tình huống mới nhé.'
+                : 'Đúng rồi! Thử dùng ${unit.pattern} ở tình huống khác.';
+            tone = CoachTone.correct;
+            assisted = false;
+            writing = false;
+            _usedVoiceForDraft = false;
+            ink.clear();
+            field.clear();
+            busy = false;
+            checkingAi = false;
+          });
+          return;
+        }
+        setState(() {
+          _aiFeedback = feedback;
+          message = 'Cùng sửa một chút nhé!';
+          tone = CoachTone.retry;
+          busy = false;
+          checkingAi = false;
+        });
+        return;
+      } catch (_) {
+        if (!mounted || submitGen != generation) return;
+        setState(() {
+          busy = false;
+          checkingAi = false;
+          _aiFeedback = null;
+        });
+        // Fall through cleanly to local rule-based feedback when offline/unavailable.
+      }
+    }
+
     if (result == TutorResult.ending) {
       await help(
         stage,
@@ -348,6 +438,7 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
     }
     if (result != TutorResult.correct) {
       setState(() {
+        _aiFeedback = null;
         message = result == TutorResult.different
             ? 'Đúng mẫu ${unit.pattern}. Hãy thử trả lời đúng tình huống trên.'
             : result.message;
@@ -369,12 +460,14 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
       ref.invalidate(tutorProgressProvider);
       setState(() {
         current = next;
+        _aiFeedback = null;
         message = assisted
             ? 'Bạn đã sửa đúng. Thử một tình huống mới nhé.'
             : 'Đúng rồi! Thử dùng ${unit.pattern} ở tình huống khác.';
         tone = CoachTone.correct;
         assisted = false;
         writing = false;
+        _usedVoiceForDraft = false;
         ink.clear();
         field.clear();
       });
@@ -579,7 +672,11 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                           decoration: const InputDecoration(
                             hintText: 'Câu tiếng Nhật',
                           ),
-                          onChanged: (_) => setState(() => message = null),
+                          onChanged: (_) => setState(() {
+                            message = null;
+                            _aiFeedback = null;
+                            _usedVoiceForDraft = false;
+                          }),
                         ),
                         const SizedBox(height: 8),
                         Wrap(
@@ -712,7 +809,18 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                                 ? 'Cùng sửa một chút nhé!'
                                 : message!,
                             tone: tone,
-                            detail: tone == CoachTone.retry ? message : null,
+                            detail:
+                                tone == CoachTone.retry && _aiFeedback == null
+                                ? message
+                                : null,
+                          ),
+                        ],
+                        if (_aiFeedback case final ai?) ...[
+                          const SizedBox(height: 10),
+                          _TutorAiFeedbackCard(
+                            key: const ValueKey('tutor-ai-feedback'),
+                            feedback: ai,
+                            isVoice: _usedVoiceForDraft || voiceUsed,
                           ),
                         ],
                         if (!writing) ...[
@@ -727,7 +835,13 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                                     field.text.trim().isEmpty
                                 ? null
                                 : () => submit(stage),
-                            child: Text(busy ? 'Đang lưu…' : 'Trả lời'),
+                            child: Text(
+                              checkingAi
+                                  ? 'Cốm đang chấm…'
+                                  : busy
+                                  ? 'Đang lưu…'
+                                  : 'Trả lời',
+                            ),
                           ),
                           const SizedBox(height: 8),
                           TextButton(
@@ -742,6 +856,155 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                   ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TutorAiFeedbackCard extends StatelessWidget {
+  const _TutorAiFeedbackCard({
+    super.key,
+    required this.feedback,
+    this.isVoice = false,
+  });
+
+  final WritingFeedbackResult feedback;
+  final bool isVoice;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final tones = BunlyTones.of(context);
+    final type = Theme.of(context).textTheme;
+
+    Widget pill(String label, bool positive) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: positive ? tones.primaryFixed : colors.tertiaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: type.labelSmall?.copyWith(
+          color: positive ? tones.onPrimaryFixed : colors.onTertiaryContainer,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: tones.subtleBorder.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              pill(
+                feedback.meaningOk ? 'Ý nghĩa: Đạt' : 'Ý nghĩa: Cần chỉnh',
+                feedback.meaningOk,
+              ),
+              pill(
+                feedback.grammarOk
+                    ? 'Ngữ pháp: Đúng mẫu'
+                    : 'Ngữ pháp: Chưa khớp',
+                feedback.grammarOk,
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'Độ tự nhiên: ${feedback.naturalnessLabel}',
+                  style: type.labelSmall?.copyWith(
+                    color: colors.onSecondaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SelectableText(
+            feedback.feedbackVi,
+            style: type.bodyMedium?.copyWith(height: 1.5),
+          ),
+          if (feedback.issuesVi.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final issue in feedback.issuesVi)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('• ', style: TextStyle(color: colors.primary)),
+                    Expanded(
+                      child: SelectableText(
+                        issue,
+                        style: type.bodyMedium?.copyWith(height: 1.45),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          if (feedback.improvedSentenceJa.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: tones.primaryFixed.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Câu gợi ý tự nhiên hơn',
+                    style: type.labelSmall?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    feedback.improvedSentenceJa,
+                    style: type.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (feedback.improvedNoteVi.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      feedback.improvedNoteVi,
+                      style: type.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (isVoice) ...[
+            const SizedBox(height: 8),
+            Text(
+              'AI chỉ góp ý câu chữ từ bản nhận giọng nói, không chấm phát âm.',
+              style: type.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ],
+        ],
       ),
     );
   }

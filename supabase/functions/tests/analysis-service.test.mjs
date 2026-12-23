@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAnalysisHandler } from '../_shared/analysis-service.mjs';
+import { createFallbackProvider } from '../_shared/fallback-provider.mjs';
 import { createGeminiFreeProvider, GEMINI_MODEL } from '../_shared/gemini-free.mjs';
+import { createOpenAiCompatibleProvider } from '../_shared/openai-compatible.mjs';
 import { AnalysisContractError } from '../_shared/analysis-contract.mjs';
 
 const id = '30000000-0000-0000-0000-000000000001';
@@ -142,4 +144,215 @@ test('Gemini rejects truncated/blocked/malformed/oversize output', async () => {
     const provider = createGeminiFreeProvider({ apiKey: 'fake', freeTierConfirmed: true, transport: async () => response });
     await assert.rejects(provider.analyze(input, candidate), (error) => error.code === 'invalid_output');
   }
+});
+
+const openAiSuccess = (content = JSON.stringify({ matches: [{ grammar_id: grammar }] }), finishReason = 'stop') =>
+  Response.json({ choices: [{ finish_reason: finishReason, message: { content } }] });
+
+test('OpenAI-compatible adapter requires valid http(s) baseUrl without credentials, apiKey and model', async () => {
+  let network = 0;
+  const transport = async () => { network++; return openAiSuccess(); };
+  for (const options of [
+    {},
+    { baseUrl: 'ftp://host/v1', apiKey: 'k', model: 'm' },
+    { baseUrl: 'https://user:pass@host/v1', apiKey: 'k', model: 'm' },
+    { baseUrl: 'https://host/v1?x=1', apiKey: 'k', model: 'm' },
+    { baseUrl: 'https://host/v1', apiKey: '  ', model: 'm' },
+    { baseUrl: 'https://host/v1', apiKey: 'k', model: '' },
+  ]) {
+    const provider = createOpenAiCompatibleProvider({ ...options, transport });
+    assert.equal(provider.ready(), false);
+    await assert.rejects(provider.analyze(input, candidate), (error) => error.code === 'unavailable');
+  }
+  assert.equal(network, 0);
+});
+
+test('OpenAI-compatible adapter normalizes URL variants, sends Bearer auth and strips code fences', async () => {
+  const seenUrls = [];
+  for (const [baseUrl, expectedUrl] of [
+    ['https://llm.example.com/v1', 'https://llm.example.com/v1/chat/completions'],
+    ['https://llm.example.com/v1/', 'https://llm.example.com/v1/chat/completions'],
+    ['https://llm.example.com/v1/chat/completions', 'https://llm.example.com/v1/chat/completions'],
+  ]) {
+    const provider = createOpenAiCompatibleProvider({
+      baseUrl,
+      apiKey: 'secret-openai-key',
+      model: 'custom-model',
+      transport: async (url, init) => {
+        seenUrls.push(url);
+        assert.equal(url, expectedUrl);
+        assert.equal(init.headers.authorization, 'Bearer secret-openai-key');
+        assert.doesNotMatch(url, /secret-openai-key/);
+        const payload = JSON.parse(init.body);
+        assert.equal(payload.model, 'custom-model');
+        assert.equal(payload.temperature, 0);
+        assert.equal(payload.max_tokens, 2048);
+        assert.deepEqual(payload.response_format, { type: 'json_object' });
+        assert.equal(payload.messages[0].role, 'system');
+        assert.equal(payload.messages[1].role, 'user');
+        return openAiSuccess('```json\n{"matches":[{"grammar_id":"' + grammar + '"}]}\n```');
+      },
+    });
+    assert.equal(provider.ready(), true);
+    assert.deepEqual(await provider.analyze(input, candidate), { matches: [{ grammar_id: grammar }] });
+  }
+  assert.equal(seenUrls.length, 3);
+});
+
+test('OpenAI-compatible adapter supports array message content, sanitizes non-2xx and handles timeout/bounds', async () => {
+  const arrayProvider = createOpenAiCompatibleProvider({
+    baseUrl: 'https://llm.example.com/v1',
+    apiKey: 'k',
+    model: 'm',
+    transport: async () => openAiSuccess([{ type: 'text', text: JSON.stringify({ matches: [{ grammar_id: grammar }] }) }]),
+  });
+  assert.deepEqual(await arrayProvider.analyze(input, candidate), { matches: [{ grammar_id: grammar }] });
+
+  const errProvider = createOpenAiCompatibleProvider({
+    baseUrl: 'https://llm.example.com/v1',
+    apiKey: 'k',
+    model: 'm',
+    transport: async () => new Response('sensitive upstream detail', { status: 500 }),
+  });
+  await assert.rejects(errProvider.analyze(input, candidate), (error) => error.message === 'unavailable');
+
+  const timeoutProvider = createOpenAiCompatibleProvider({
+    baseUrl: 'https://llm.example.com/v1',
+    apiKey: 'k',
+    model: 'm',
+    timeoutMs: 5,
+    transport: (_url, init) => new Promise((_resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    }),
+  });
+  await assert.rejects(timeoutProvider.analyze(input, candidate), (error) => error.code === 'timeout');
+
+  for (const response of [
+    openAiSuccess(JSON.stringify({ matches: [] }), 'length'),
+    openAiSuccess(JSON.stringify({ matches: [] }), 'content_filter'),
+    openAiSuccess('not json'),
+    new Response('x'.repeat(65537)),
+  ]) {
+    const badProvider = createOpenAiCompatibleProvider({
+      baseUrl: 'https://llm.example.com/v1',
+      apiKey: 'k',
+      model: 'm',
+      transport: async () => response,
+    });
+    await assert.rejects(badProvider.analyze(input, candidate), (error) => error.code === 'invalid_output');
+  }
+});
+
+test('fallback provider switches from OpenAI failure or invalid ID to Gemini fallback', async () => {
+  for (const primaryAnalyze of [
+    async () => { throw new AnalysisContractError('unavailable'); },
+    async () => { throw new AnalysisContractError('timeout'); },
+    async () => ({ matches: [{ grammar_id: 'forged-not-uuid' }] }),
+  ]) {
+    let fallbackCalls = 0;
+    const provider = createFallbackProvider({
+      primary: { model: 'custom-gpt', ready: () => true, analyze: primaryAnalyze },
+      fallback: { model: GEMINI_MODEL, ready: () => true, analyze: async () => { fallbackCalls++; return { matches: [{ grammar_id: grammar }] }; } },
+    });
+    assert.equal(provider.ready(), true);
+    assert.equal(provider.model, `custom-gpt|fallback:${GEMINI_MODEL}`);
+    assert.deepEqual(await provider.analyze(input, candidate), { matches: [{ grammar_id: grammar }] });
+    assert.equal(fallbackCalls, 1);
+  }
+});
+
+test('fallback provider handles primary-only, fallback-only, and both unconfigured', async () => {
+  const unconfigured = { model: '', ready: () => false, analyze: async () => { throw new Error('should not run'); } };
+
+  const primaryOnly = createFallbackProvider({
+    primary: { model: 'custom-gpt', ready: () => true, analyze: async () => ({ matches: [{ grammar_id: grammar }] }) },
+    fallback: unconfigured,
+  });
+  assert.equal(primaryOnly.ready(), true);
+  assert.equal(primaryOnly.model, 'custom-gpt');
+  assert.deepEqual(await primaryOnly.analyze(input, candidate), { matches: [{ grammar_id: grammar }] });
+
+  const fallbackOnly = createFallbackProvider({
+    primary: unconfigured,
+    fallback: { model: GEMINI_MODEL, ready: () => true, analyze: async () => ({ matches: [{ grammar_id: grammar }] }) },
+  });
+  assert.equal(fallbackOnly.ready(), true);
+  assert.equal(fallbackOnly.model, GEMINI_MODEL);
+  assert.deepEqual(await fallbackOnly.analyze(input, candidate), { matches: [{ grammar_id: grammar }] });
+
+  const neither = createFallbackProvider({ primary: unconfigured, fallback: unconfigured });
+  assert.equal(neither.ready(), false);
+  const h = harness({ provider: neither });
+  assert.equal((await h.handle(request())).status, 503);
+  assert.equal(h.calls.includes('begin'), false);
+});
+
+test('fallback provider supports 3-tier chain (primary -> secondary -> gemini)', async () => {
+  const geminiFallback = {
+    model: GEMINI_MODEL,
+    ready: () => true,
+    analyze: async () => ({ matches: [{ grammar_id: grammar }] }),
+  };
+
+  let calls1 = [];
+  const toSecondary = createFallbackProvider({
+    providers: [
+      { model: 'jpt/gpt-6.2-sol', ready: () => true, analyze: async () => { calls1.push('primary'); throw new AnalysisContractError('unavailable'); } },
+      { model: 'tinb/gpt-6.2-sol', ready: () => true, analyze: async () => { calls1.push('secondary'); return { matches: [{ grammar_id: grammar }] }; } },
+      { ...geminiFallback, analyze: async () => { calls1.push('gemini'); return { matches: [{ grammar_id: grammar }] }; } },
+    ],
+  });
+  assert.equal(toSecondary.ready(), true);
+  assert.equal(toSecondary.model, `jpt/gpt-6.2-sol|fallback:tinb/gpt-6.2-sol|fallback:${GEMINI_MODEL}`);
+  assert.deepEqual(await toSecondary.analyze(input, candidate), { matches: [{ grammar_id: grammar }] });
+  assert.deepEqual(calls1, ['primary', 'secondary']);
+
+  let calls2 = [];
+  const toGemini = createFallbackProvider({
+    providers: [
+      { model: 'jpt/gpt-6.2-sol', ready: () => true, analyze: async () => { calls2.push('primary'); throw new AnalysisContractError('timeout'); } },
+      { model: 'tinb/gpt-6.2-sol', ready: () => true, analyze: async () => { calls2.push('secondary'); return { matches: [{ grammar_id: 'forged' }] }; } },
+      { ...geminiFallback, analyze: async () => { calls2.push('gemini'); return { matches: [{ grammar_id: grammar }] }; } },
+    ],
+  });
+  assert.deepEqual(await toGemini.analyze(input, candidate), { matches: [{ grammar_id: grammar }] });
+  assert.deepEqual(calls2, ['primary', 'secondary', 'gemini']);
+});
+
+test('unmetered OpenAI provider skips ledger quota, falls back to metered Gemini with ledger on failure', async () => {
+  const unmeteredOk = {
+    model: 'jpt/gpt-6.2-sol',
+    quotaExempt: true,
+    ready: () => true,
+    analyze: async () => ({ matches: [{ grammar_id: grammar, context_note_vi: 'Trải nghiệm quá khứ', translation_vi: 'Tôi đã từng đến Nhật.' }] }),
+  };
+  const h1 = harness({ provider: unmeteredOk });
+  const r1 = await h1.handle(request());
+  assert.equal(r1.status, 200);
+  const body1 = await r1.json();
+  assert.equal(body1.remaining_quota, null);
+  assert.equal(body1.matches[0].context_note_vi, 'Trải nghiệm quá khứ');
+  assert.equal(h1.calls.includes('begin'), false);
+  assert.equal(h1.calls.some((c) => Array.isArray(c)), false);
+
+  const unmeteredFail = {
+    model: 'jpt/gpt-6.2-sol',
+    quotaExempt: true,
+    ready: () => true,
+    analyze: async () => { throw new AnalysisContractError('unavailable'); },
+  };
+  const meteredGemini = {
+    model: GEMINI_MODEL,
+    quotaExempt: false,
+    ready: () => true,
+    analyze: async () => ({ matches: [{ grammar_id: grammar }] }),
+  };
+  const chain = createFallbackProvider({ providers: [unmeteredFail, meteredGemini] });
+  const h2 = harness({ provider: chain });
+  const r2 = await h2.handle(request());
+  assert.equal(r2.status, 200);
+  const body2 = await r2.json();
+  assert.equal(body2.remaining_quota, 4);
+  assert.equal(h2.calls.includes('begin'), true);
+  assert.equal(h2.calls.some((c) => Array.isArray(c) && c[0] === 'finish'), true);
 });

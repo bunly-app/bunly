@@ -2,7 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import '../../../app/bunly_theme.dart';
 import '../../../app/providers.dart';
+import '../../analysis/domain/ai_coach.dart';
+import '../../grammar/domain/grammar_point.dart';
 import '../domain/scene_session.dart';
 import 'intent_sheet.dart';
 import 'frog_coach.dart';
@@ -26,11 +29,28 @@ class _SceneState extends ConsumerState<SceneScreen> {
   bool composingWithTiles = false, showSample = false;
   final parts = <String>[];
   static const words = ['使って', 'ください', 'フラッシュ', 'もいいですか', 'を'];
+  static const _permissionPoint = GrammarPoint(
+    id: '10000000-0000-0000-0000-000000000004',
+    pattern: '〜てもいい',
+    level: 'N5',
+    category: 'permission',
+    meaning: 'Được phép làm việc gì',
+    formula: 'Động từ thể て + もいいですか',
+    usage: 'Hỏi xin phép lịch sự.',
+    examples: [
+      GrammarExample('ここで写真を撮ってもいいですか。', 'Tôi có thể chụp ảnh ở đây không?'),
+    ],
+  );
+
+  bool _checkingAi = false;
+  WritingFeedbackResult? _aiFeedback;
+  int _aiGeneration = 0;
 
   void updateParts(void Function() change) {
     setState(() {
       change();
       issue = null;
+      _aiFeedback = null;
       error = null;
     });
   }
@@ -112,25 +132,87 @@ class _SceneState extends ConsumerState<SceneScreen> {
     });
   }
 
+  void _insertToken(String token) {
+    if (busy) return;
+    final selection = field.selection;
+    final start = selection.isValid ? selection.start : field.text.length;
+    final end = selection.isValid ? selection.end : field.text.length;
+    field.value = TextEditingValue(
+      text: field.text.replaceRange(start, end, token),
+      selection: TextSelection.collapsed(offset: start + token.length),
+    );
+    setState(() {
+      issue = null;
+      _aiFeedback = null;
+      error = null;
+    });
+  }
+
   Future<void> submit(String answer, {int? sample}) async {
     if (busy ||
         done ||
         received ||
-        (turn == SceneTurn.photo && checkpoint != null) ||
-        !composingWithTiles &&
-            (typing || turn == SceneTurn.flash) &&
-            field.value.composing.isValid &&
-            !field.value.composing.isCollapsed) {
+        (turn == SceneTurn.photo && checkpoint != null)) {
       return;
     }
-    if (answer.trim().isEmpty) {
+    var effectiveAnswer = answer;
+    if (!composingWithTiles &&
+        (typing || turn == SceneTurn.flash) &&
+        field.value.composing.isValid &&
+        !field.value.composing.isCollapsed) {
+      field.value = field.value.copyWith(composing: TextRange.empty);
+      effectiveAnswer = field.text;
+    }
+    if (effectiveAnswer.trim().isEmpty) {
       setState(() => error = 'Hãy nhập câu tiếng Nhật trước khi gửi.');
       inputFocus.requestFocus();
       return;
     }
     top();
     FocusScope.of(context).unfocus();
-    final verdict = turn.judge(answer);
+    var verdict = turn.judge(effectiveAnswer);
+    WritingFeedbackResult? aiResult;
+    final evaluator = ref.read(evaluateLearnerSentenceProvider);
+
+    if (sample == null &&
+        verdict != SceneIssue.none &&
+        verdict != SceneIssue.actor &&
+        evaluator != null) {
+      final gen = ++_aiGeneration;
+      setState(() {
+        busy = true;
+        _checkingAi = true;
+        _aiFeedback = null;
+        error = null;
+      });
+      try {
+        final feedback = await evaluator(
+          requestId: const Uuid().v4(),
+          point: _permissionPoint,
+          promptVi: turn == SceneTurn.photo
+              ? 'Bạn đang ở bảo tàng. Hãy hỏi nhân viên xem bạn có được phép chụp bức tranh không.'
+              : 'Bạn đang ở bảo tàng. Hãy hỏi nhân viên xem bạn có được phép dùng đèn flash không.',
+          learnerSentence: effectiveAnswer.trim(),
+          referenceJa: turn.sample,
+        );
+        if (!mounted || gen != _aiGeneration) return;
+        aiResult = feedback;
+        if (feedback.meaningOk && feedback.grammarOk) {
+          verdict = SceneIssue.none;
+        }
+      } catch (_) {
+        if (!mounted || gen != _aiGeneration) return;
+        aiResult = null;
+      } finally {
+        if (mounted && gen == _aiGeneration) {
+          setState(() {
+            busy = false;
+            _checkingAi = false;
+          });
+        }
+      }
+    }
+
     if (verdict != SceneIssue.none &&
         turn == SceneTurn.flash &&
         !await rememberFlash(retry: true)) {
@@ -140,6 +222,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
     setState(() {
       selectedSample = sample;
       issue = verdict;
+      _aiFeedback = aiResult;
       error = null;
     });
     if (verdict != SceneIssue.none) {
@@ -265,6 +348,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
         typing = false;
         top();
         issue = null;
+        _aiFeedback = null;
         hint = checkpoint!.flashHelp;
         retried = checkpoint!.flashRetry;
         showSample = false;
@@ -332,21 +416,22 @@ class _SceneState extends ConsumerState<SceneScreen> {
   Widget action(String title, VoidCallback callback, {IconData? icon}) =>
       FilledButton(
         onPressed: busy ? null : callback,
-        child: busy
-            ? const SizedBox.square(
-                dimension: 20,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (busy) ...[
+              const SizedBox.square(
+                dimension: 18,
                 child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 21),
-                    const SizedBox(width: 8),
-                  ],
-                  Flexible(child: Text(title, textAlign: TextAlign.center)),
-                ],
               ),
+              const SizedBox(width: 10),
+            ] else if (icon != null) ...[
+              Icon(icon, size: 21),
+              const SizedBox(width: 8),
+            ],
+            Flexible(child: Text(title, textAlign: TextAlign.center)),
+          ],
+        ),
       );
 
   @override
@@ -362,7 +447,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
     final input = !photo || typing;
     final tiles = !photo && composingWithTiles;
     final fix = wrong && issue == SceneIssue.actor;
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final hasAiCoach = ref.watch(evaluateLearnerSentenceProvider) != null;
     return PopScope(
       canPop: !busy && code == null,
       onPopInvokedWithResult: (popped, _) {
@@ -378,15 +463,15 @@ class _SceneState extends ConsumerState<SceneScreen> {
           title: Text('Bảo tàng · ${photo ? 1 : 2}/2'),
           actions: [
             if (!busy && code == null)
-              IconButton(
-                tooltip: 'Đối đáp Nhật · Việt',
-                icon: const Icon(Icons.forum_outlined),
+              TextButton.icon(
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
                     builder: (_) => const DialogueScreen(),
                   ),
                 ),
+                icon: const Icon(Icons.forum_outlined, size: 18),
+                label: const Text('Đối đáp'),
               ),
           ],
         ),
@@ -397,7 +482,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
               child: ListView(
                 controller: scroll,
                 keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
+                    ScrollViewKeyboardDismissBehavior.manual,
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 30),
                 children: [
                   LinearProgressIndicator(
@@ -450,6 +535,13 @@ class _SceneState extends ConsumerState<SceneScreen> {
                         'Xin lỗi, ở đây không được dùng đèn flash.',
                         icon: Icons.flash_off_rounded,
                       ),
+                      if (_aiFeedback case final ai?) ...[
+                        const SizedBox(height: 12),
+                        _SceneAiFeedbackCard(
+                          key: const ValueKey('scene-ai-feedback'),
+                          feedback: ai,
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       Text(checkpoint!.summary(hint: hint, retried: retried)),
                       if (checkpoint!.repaired || retried) ...[
@@ -485,6 +577,13 @@ class _SceneState extends ConsumerState<SceneScreen> {
                     ),
                     const SizedBox(height: 10),
                     reply('はい、どうぞ。', 'Được, bạn cứ chụp.'),
+                    if (_aiFeedback case final ai?) ...[
+                      const SizedBox(height: 12),
+                      _SceneAiFeedbackCard(
+                        key: const ValueKey('scene-ai-feedback'),
+                        feedback: ai,
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     Text(checkpoint!.contextLine),
                     const SizedBox(height: 12),
@@ -528,11 +627,16 @@ class _SceneState extends ConsumerState<SceneScreen> {
                       ),
                     ],
                   ] else ...[
-                    if (!keyboard && photo && !wrong) ...[
+                    if (photo && !wrong) ...[
                       reply('何かご質問はありますか。', 'Bạn có câu hỏi nào không?'),
                       const SizedBox(height: 20),
                     ],
-                    if (!wrong)
+                    if (_checkingAi)
+                      const FrogCoach(
+                        'Cốm đang đọc và chấm câu của bạn…',
+                        tone: CoachTone.hint,
+                      )
+                    else if (!wrong)
                       FrogCoach(
                         photo
                             ? input
@@ -541,7 +645,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
                             : 'Bạn muốn dùng đèn flash ở đây. Hãy hỏi nhân viên.',
                       ),
                     if (wrong) ...[
-                      if (fix && (!keyboard || tiles)) ...[
+                      if (fix) ...[
                         reply(
                           photo ? '私が撮るんですか。' : '私が使うんですか。',
                           photo
@@ -554,11 +658,18 @@ class _SceneState extends ConsumerState<SceneScreen> {
                         issue == SceneIssue.uncertain
                             ? 'Mình cùng kiểm tra lại nhé!'
                             : 'Không sao đâu, thử lại nhé!',
-                        detail: issue!.advice,
+                        detail: _aiFeedback == null ? issue!.advice : null,
                         tone: issue == SceneIssue.uncertain
                             ? CoachTone.hint
                             : CoachTone.retry,
                       ),
+                      if (_aiFeedback case final ai?) ...[
+                        const SizedBox(height: 10),
+                        _SceneAiFeedbackCard(
+                          key: const ValueKey('scene-ai-feedback'),
+                          feedback: ai,
+                        ),
+                      ],
                       if (fix && !input) ...[
                         const SizedBox(height: 14),
                         Wrap(
@@ -680,9 +791,30 @@ class _SceneState extends ConsumerState<SceneScreen> {
                         onPressed: busy || parts.isEmpty
                             ? null
                             : () => submit('${parts.join()}。'),
-                        child: Text(wrong ? 'Thử lại' : 'Gửi câu'),
+                        child: Text(
+                          _checkingAi
+                              ? 'Cốm đang chấm…'
+                              : wrong
+                              ? 'Thử lại'
+                              : 'Gửi câu',
+                        ),
                       ),
                       const SizedBox(height: 8),
+                      if (showSample)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            children: [
+                              Expanded(child: japanese(turn.sample)),
+                              ListenButton(turn.sample),
+                            ],
+                          ),
+                        )
+                      else
+                        TextButton(
+                          onPressed: busy ? null : () => useHelp(),
+                          child: const Text('Xem câu mẫu'),
+                        ),
                       TextButton.icon(
                         onPressed: busy
                             ? null
@@ -693,31 +825,60 @@ class _SceneState extends ConsumerState<SceneScreen> {
                       ),
                     ] else ...[
                       TextField(
+                        key: ValueKey('scene-input-${turn.name}'),
                         controller: field,
                         focusNode: inputFocus,
-                        autofocus: typing && photo,
-                        maxLines: 2,
-                        maxLength: 100,
+                        maxLines: 3,
+                        minLines: 1,
+                        maxLength: 200,
                         enabled: !busy,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => submit(field.text),
                         style: const TextStyle(fontSize: 20, height: 1.45),
                         decoration: InputDecoration(
                           errorText: error,
                           errorMaxLines: 5,
                           labelText: 'Tự nhập câu tiếng Nhật',
+                          hintText: 'VD: ここで写真を撮ってもいいですか。',
                           counterText: '',
                         ),
                         onChanged: (_) {
-                          if (wrong || error != null) {
+                          if (wrong || error != null || _aiFeedback != null) {
                             setState(() {
                               issue = null;
+                              _aiFeedback = null;
                               error = null;
                             });
                           }
                         },
                       ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final token in ['。', 'は', 'を', 'も', 'か'])
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                              ),
+                              onPressed: busy
+                                  ? null
+                                  : () => _insertToken(token),
+                              child: Text(token),
+                            ),
+                        ],
+                      ),
                       const SizedBox(height: 12),
                       action(
-                        wrong ? 'Thử lại' : 'Gửi câu',
+                        _checkingAi
+                            ? 'Cốm đang chấm…'
+                            : wrong
+                            ? 'Thử lại'
+                            : 'Gửi câu',
                         () => submit(field.text),
                         icon: Icons.arrow_forward_rounded,
                       ),
@@ -731,7 +892,12 @@ class _SceneState extends ConsumerState<SceneScreen> {
                       if (showSample)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: japanese(turn.sample),
+                          child: Row(
+                            children: [
+                              Expanded(child: japanese(turn.sample)),
+                              ListenButton(turn.sample),
+                            ],
+                          ),
                         )
                       else
                         TextButton(
@@ -746,6 +912,8 @@ class _SceneState extends ConsumerState<SceneScreen> {
                                   FocusScope.of(context).unfocus();
                                   setState(() {
                                     typing = false;
+                                    showSample = false;
+                                    _aiFeedback = null;
                                     issue = null;
                                     error = null;
                                   });
@@ -756,7 +924,9 @@ class _SceneState extends ConsumerState<SceneScreen> {
                     ],
                     const SizedBox(height: 16),
                     Text(
-                      'Đối chiếu trên máy · Không tính điểm',
+                      hasAiCoach
+                          ? 'AI hỗ trợ chấm câu tự nhập · Không tính điểm'
+                          : 'Đối chiếu trên máy · Không tính điểm',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -781,6 +951,137 @@ class _SceneState extends ConsumerState<SceneScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SceneAiFeedbackCard extends StatelessWidget {
+  const _SceneAiFeedbackCard({super.key, required this.feedback});
+  final WritingFeedbackResult feedback;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final tones = BunlyTones.of(context);
+    final type = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: tones.subtleBorder.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: feedback.meaningOk
+                      ? tones.primaryFixed
+                      : colors.tertiaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  feedback.meaningOk ? 'Ý nghĩa: Đạt' : 'Ý nghĩa: Cần chỉnh',
+                  style: type.labelSmall?.copyWith(
+                    color: feedback.meaningOk
+                        ? tones.onPrimaryFixed
+                        : colors.onTertiaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: feedback.grammarOk
+                      ? tones.primaryFixed
+                      : colors.tertiaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  feedback.grammarOk
+                      ? 'Ngữ pháp: Đúng mẫu'
+                      : 'Ngữ pháp: Chưa khớp',
+                  style: type.labelSmall?.copyWith(
+                    color: feedback.grammarOk
+                        ? tones.onPrimaryFixed
+                        : colors.onTertiaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'Độ tự nhiên: ${feedback.naturalnessLabel}',
+                  style: type.labelSmall?.copyWith(
+                    color: colors.onSecondaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SelectableText(
+            feedback.feedbackVi,
+            style: type.bodyMedium?.copyWith(height: 1.5),
+          ),
+          if (feedback.issuesVi.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (final item in feedback.issuesVi)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('• ', style: TextStyle(color: colors.primary)),
+                    Expanded(
+                      child: SelectableText(
+                        item,
+                        style: type.bodyMedium?.copyWith(height: 1.45),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          if (feedback.improvedSentenceJa.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: tones.primaryFixed.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: SelectableText(
+                feedback.improvedSentenceJa,
+                style: type.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

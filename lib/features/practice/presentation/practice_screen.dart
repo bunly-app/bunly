@@ -5,6 +5,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/bunly_theme.dart';
 import '../../../app/providers.dart';
+import '../../analysis/domain/ai_coach.dart';
+import '../../analysis/domain/grammar_analysis.dart';
 import '../../auth/domain/auth_repository.dart';
 import '../../grammar/domain/grammar_point.dart';
 import '../../grammar/presentation/grammar_detail_screen.dart';
@@ -937,6 +939,10 @@ class _CuratedPracticeSessionScreenState
   bool? _pendingAttemptSkip;
   String? _error;
 
+  final Map<String, PracticeMistakeExplanationResult> _mistakeExplanations = {};
+  bool _explainingMistake = false;
+  String? _mistakeExplainError;
+
   @override
   void initState() {
     super.initState();
@@ -958,7 +964,52 @@ class _CuratedPracticeSessionScreenState
     _pendingAttemptId = null;
     _pendingAttemptSkip = null;
     _error = null;
+    _explainingMistake = false;
+    _mistakeExplainError = null;
     _input.clear();
+  }
+
+  Future<void> _explainMistake(
+    CuratedPracticeQuestion question,
+    GrammarPoint? grammar,
+    String chosenAnswer,
+  ) async {
+    final useCase = ref.read(explainPracticeMistakeProvider);
+    if (useCase == null || _explainingMistake) return;
+    final cacheKey = '${question.id}|$chosenAnswer';
+    if (_mistakeExplanations.containsKey(cacheKey)) return;
+    setState(() {
+      _explainingMistake = true;
+      _mistakeExplainError = null;
+    });
+    try {
+      final result = await useCase(
+        requestId: _uuid.v4(),
+        pattern: grammar?.pattern ?? question.grammarId,
+        grammarId: question.grammarId,
+        meaningVi: grammar?.meaning ?? '',
+        formula: grammar?.formula ?? '',
+        prompt: question.prompt,
+        chosenAnswer: chosenAnswer,
+        correctAnswer: _expectedAnswer(question),
+        baseExplanationVi: question.explanationVi,
+      );
+      if (!mounted) return;
+      setState(() => _mistakeExplanations[cacheKey] = result);
+    } on AnalysisException catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _mistakeExplainError =
+            e.message ?? 'Chưa thể giải thích lỗi sai lúc này.',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(
+        () => _mistakeExplainError = 'Chưa thể kết nối trợ lý AI lúc này.',
+      );
+    } finally {
+      if (mounted) setState(() => _explainingMistake = false);
+    }
   }
 
   void _advance() {
@@ -1359,6 +1410,125 @@ class _CuratedPracticeSessionScreenState
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
+                    ),
+                  ],
+                  if (!qState.lastWasCorrect &&
+                      !(qState.initialWasSkipped && qState.retryCount == 0) &&
+                      (qState.lastAnswerText?.trim().isNotEmpty ?? false) &&
+                      ref.watch(explainPracticeMistakeProvider) != null) ...[
+                    const SizedBox(height: 12),
+                    Builder(
+                      builder: (context) {
+                        final chosen = qState.lastAnswerText!.trim();
+                        final cached =
+                            _mistakeExplanations['${question.id}|$chosen'];
+                        if (cached != null) {
+                          return Container(
+                            key: const ValueKey('practice-ai-mistake-card'),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: tones.subtleBorder.withValues(
+                                  alpha: 0.45,
+                                ),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Vì sao đáp án bạn chọn chưa đúng',
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        color: colors.primary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                const SizedBox(height: 6),
+                                SelectableText(
+                                  cached.whyWrongVi,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.bodyMedium?.copyWith(height: 1.5),
+                                ),
+                                if (cached.rememberTipVi.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: tones.primaryFixed.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: SelectableText(
+                                      'Mẹo nhớ nhanh: ${cached.rememberTipVi}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: tones.onPrimaryFixed,
+                                            height: 1.4,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            OutlinedButton.icon(
+                              key: const ValueKey(
+                                'practice-ai-explain-mistake-btn',
+                              ),
+                              onPressed: _explainingMistake
+                                  ? null
+                                  : () => _explainMistake(
+                                      question,
+                                      grammar,
+                                      chosen,
+                                    ),
+                              icon: _explainingMistake
+                                  ? const SizedBox.square(
+                                      dimension: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.auto_awesome_outlined,
+                                      size: 18,
+                                    ),
+                              label: Text(
+                                _explainingMistake
+                                    ? 'Đang giải thích…'
+                                    : 'Giải thích vì sao đáp án mình chọn chưa đúng',
+                              ),
+                            ),
+                            if (_mistakeExplainError != null) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: colors.errorContainer,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  _mistakeExplainError!,
+                                  style: TextStyle(
+                                    color: colors.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        );
+                      },
                     ),
                   ],
                   const SizedBox(height: 12),
