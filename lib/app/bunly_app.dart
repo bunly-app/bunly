@@ -43,6 +43,13 @@ class _BunlyAppState extends ConsumerState<BunlyApp> {
       ),
       title: 'Bunly',
       debugShowCheckedModeBanner: false,
+      builder: const bool.fromEnvironment('BUNLY_WORLD_CHECK')
+          ? (context, child) => Banner(
+              message: 'TEST',
+              location: BannerLocation.topEnd,
+              child: child,
+            )
+          : null,
       theme: bunlyTheme(Brightness.light),
       darkTheme: bunlyTheme(Brightness.dark),
       themeMode: themeMode,

@@ -2,6 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../features/practice/domain/tutor.dart';
+import '../features/world/domain/ramen_visit.dart';
+import '../features/world/domain/town_stop.dart';
+import '../features/world/data/local_journal.dart';
+import '../features/world/domain/town_journal.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 
 import 'package:flutter/material.dart' show ThemeMode;
@@ -154,6 +160,31 @@ final intentCoachProvider = Provider<IntentCoach>(
 final sceneBridgeProvider = Provider<SceneBridge?>((ref) => null);
 
 final tutorLessonProvider = Provider<TutorLesson?>((ref) => null);
+final worldVisitProvider = Provider<RamenVisit?>((ref) {
+  if (!const bool.fromEnvironment('BUNLY_WORLD_PREVIEW') ||
+      kIsWeb ||
+      defaultTargetPlatform != TargetPlatform.android) {
+    return null;
+  }
+  final lesson = ref.watch(tutorLessonProvider);
+  final owner = ref.watch(userProvider.select((u) => u.valueOrNull?.id));
+  if (lesson == null || owner == null) return null;
+  return RamenVisit(
+    lesson,
+    TownStop.ramen,
+    LocalJournal(
+      ref.watch(databaseProvider),
+      ref.watch(configProvider).namespace,
+      owner,
+    ),
+  );
+});
+final worldJournalProvider = FutureProvider.autoDispose<TownJournal>((
+  ref,
+) async {
+  final journal = ref.watch(worldVisitProvider)?.journal;
+  return journal == null ? const TownJournal() : journal.read();
+});
 final tutorProgressProvider = FutureProvider<Map<String, TutorCheckpoint>>((
   ref,
 ) async {

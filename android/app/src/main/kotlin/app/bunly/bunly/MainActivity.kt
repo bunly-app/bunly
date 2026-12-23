@@ -38,6 +38,9 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "bunly/world", app.bunly.bunly.world.WorldFactory(messenger),
+        )
         val progressChannel = MethodChannel(messenger, "app.bunly.bunly/speech_progress")
         SpeechPackInstaller.getInstance(applicationContext).setProgressListener { progress, stage ->
             runOnUiThread {
