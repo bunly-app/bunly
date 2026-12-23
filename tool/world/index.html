@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
+    />
+    <title>Bunly World · Harumachi</title>
+    <style>
+      canvas,#stick,button {
+        touch-action: none;
+        user-select: none;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #243741;
+      }
+      canvas {
+        display: block;
+      }
+      #stick {
+        position: fixed;
+        bottom: 34px;
+        left: 24px;
+        width: 92px;
+        height: 92px;
+        border-radius: 50%;
+        background: #13292061;
+        border: 1px solid #ffffffe0;
+        display: grid;
+        place-items: center;
+      }
+      #stick i {
+        height: 36px;
+        width: 36px;
+        border-radius: 50%;
+        background: #fff9eddd;
+        box-shadow: 0 2px 8px #0004;
+      }
+      #stick[hidden] {
+        display: none;
+      }
+      #hud {
+        position: fixed;
+        right: 10px;
+        top: 10px;
+        text-align: right;
+        max-width: 95vw;
+      }
+      button {
+        font: 600 14px system-ui;
+        color: #174735;
+        border: none;
+        background: #fffbef;
+        border-radius: 24px;
+        min-height: 46px;
+        padding: 0 16px;
+        box-shadow: 0 2px 6px #102e2533;
+      }
+      #dest {
+        margin-top: 8px;
+        background: #fffbef;
+        border-radius: 21px;
+        padding: 8px;
+        max-height: max(80px,calc(100vh - 270px));
+        overflow: auto;
+        touch-action: pan-y;
+      }
+      #dest button {
+        display: block;
+        text-align: left;
+        width: 100%;
+        box-shadow: none;
+        touch-action: pan-y;
+        border-radius: 13px;
+      }
+      #dest button:hover,
+      #dest button:active {
+        background: #e5efde;
+      }
+      #dest button:last-child {
+        border-top: 1px solid #ddd;
+        color: #914325;
+      }
+      #dest small {
+        margin-left: 10px;
+        color: #617066;
+      }
+      #local {
+        position: fixed;
+        left: 50%;
+        bottom: 18%;
+        transform: translateX(-50%);
+        padding: 10px 15px;
+        background: #143d32;
+        color: white;
+        font: 14px system-ui;
+        border-radius: 18px;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stick"><i></i></div>
+    <div id="hud">
+      <button id="choose">Đi đến</button>
+      <div id="dest" hidden></div>
+    </div>
+    <button id="local" hidden></button>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

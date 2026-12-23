@@ -24,6 +24,9 @@ Future<void> main() async {
   });
   try {
     final config = AppConfig.fromEnvironment();
+    if (config.connected && const bool.fromEnvironment('BUNLY_WORLD_CHECK')) {
+      throw StateError('World checks require demo mode');
+    }
     if (config.connected &&
         kReleaseMode &&
         !config.supabaseUrl.startsWith('https://')) {

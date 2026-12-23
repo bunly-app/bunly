@@ -12,6 +12,9 @@ import '../domain/dialogue.dart';
 import '../domain/tutor.dart';
 import '../domain/tutor_units.dart';
 import 'ink_pad.dart';
+import 'japanese_draft.dart';
+import '../../world/presentation/world_screen.dart';
+import '../../world/domain/town_stop.dart';
 import 'tutor_art.dart';
 import 'frog_coach.dart';
 
@@ -36,6 +39,14 @@ class _TutorIntroState extends ConsumerState<TutorIntro> {
     final theme = Theme.of(context);
     final unit = widget.unit;
     final stage = ref.watch(tutorProgressProvider).valueOrNull?[unit.id]?.stage;
+    final link = TownStop.forLesson(unit.id, stage);
+    final world =
+        link == TownStop.festival &&
+            !TownStop.festivalOpen(
+              ref.watch(tutorProgressProvider).valueOrNull ?? {},
+            )
+        ? null
+        : link;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -126,6 +137,25 @@ class _TutorIntroState extends ConsumerState<TutorIntro> {
                 : 'Học tiếp',
           ),
         ),
+        if (world != null && ref.watch(worldVisitProvider) != null)
+          TextButton.icon(
+            icon: const Icon(Icons.public),
+            label: Text('${world.action} ở World'),
+            onPressed: () async {
+              final next = await Navigator.of(context).push(
+                MaterialPageRoute<String>(
+                  builder: (_) => WorldScreen(start: world),
+                ),
+              );
+              if (next != null && context.mounted) {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<bool>(
+                    builder: (_) => TutorScreen(id: next),
+                  ),
+                );
+              }
+            },
+          ),
       ],
     );
   }
@@ -658,20 +688,11 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                           const Text('週末、何をしたいですか。'),
                         ],
                         const SizedBox(height: 14),
-                        TextField(
-                          key: const ValueKey('tutor-draft'),
+                        JapaneseDraft(
+                          inputKey: const ValueKey('tutor-draft'),
                           controller: field,
                           focusNode: inputFocus,
                           readOnly: busy || listening || writing,
-                          enableSuggestions: false,
-                          autocorrect: false,
-                          enableIMEPersonalizedLearning: false,
-                          minLines: 1,
-                          maxLines: 3,
-                          style: theme.textTheme.titleLarge,
-                          decoration: const InputDecoration(
-                            hintText: 'Câu tiếng Nhật',
-                          ),
                           onChanged: (_) => setState(() {
                             message = null;
                             _aiFeedback = null;

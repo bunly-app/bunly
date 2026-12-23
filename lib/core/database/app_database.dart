@@ -111,7 +111,14 @@ class LocalReviewStates extends Table {
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-    : super(executor ?? driftDatabase(name: 'bunly'));
+    : super(
+        executor ??
+            driftDatabase(
+              name: const bool.fromEnvironment('BUNLY_WORLD_CHECK')
+                  ? 'bunly_world_check'
+                  : 'bunly',
+            ),
+      );
   @override
   int get schemaVersion => 3;
 

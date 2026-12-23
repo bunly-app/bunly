@@ -2,6 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../features/practice/domain/tutor.dart';
+import '../features/world/domain/ramen_visit.dart';
+import '../features/world/domain/town_stop.dart';
+import '../features/world/data/local_journal.dart';
+import '../features/world/domain/town_journal.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 
 import 'package:flutter/material.dart' show ThemeMode;
@@ -52,6 +58,7 @@ import '../features/learning/data/local_learning_repository.dart';
 import '../features/learning/domain/learning_overview.dart';
 import '../features/learning/domain/learning_repository.dart';
 import '../features/learning/domain/note.dart';
+import '../features/learning/data/signed_out_learning_repository.dart';
 import '../features/learning/domain/personal_repository.dart';
 import '../features/learning/domain/journey.dart';
 import '../features/learning/domain/save_note.dart';
@@ -191,6 +198,31 @@ final intentCoachProvider = Provider<IntentCoach>(
 final sceneBridgeProvider = Provider<SceneBridge?>((ref) => null);
 
 final tutorLessonProvider = Provider<TutorLesson?>((ref) => null);
+final worldVisitProvider = Provider<RamenVisit?>((ref) {
+  if (!const bool.fromEnvironment('BUNLY_WORLD_PREVIEW') ||
+      kIsWeb ||
+      defaultTargetPlatform != TargetPlatform.android) {
+    return null;
+  }
+  final lesson = ref.watch(tutorLessonProvider);
+  final owner = ref.watch(userProvider.select((u) => u.valueOrNull?.id));
+  if (lesson == null || owner == null) return null;
+  return RamenVisit(
+    lesson,
+    TownStop.ramen,
+    LocalJournal(
+      ref.watch(databaseProvider),
+      ref.watch(configProvider).namespace,
+      owner,
+    ),
+  );
+});
+final worldJournalProvider = FutureProvider.autoDispose<TownJournal>((
+  ref,
+) async {
+  final journal = ref.watch(worldVisitProvider)?.journal;
+  return journal == null ? const TownJournal() : journal.read();
+});
 final tutorProgressProvider = FutureProvider<Map<String, TutorCheckpoint>>((
   ref,
 ) async {
@@ -361,7 +393,7 @@ final learningRepositoryProvider = Provider.autoDispose<LearningRepository>((
   ref,
 ) {
   final user = ref.watch(userProvider).valueOrNull;
-  if (user == null) throw StateError('A session is required');
+  if (user == null) return const SignedOutLearningRepository();
   final config = ref.watch(configProvider);
   return LocalLearningRepository(
     ref.watch(databaseProvider),
