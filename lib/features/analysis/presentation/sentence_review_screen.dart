@@ -163,7 +163,11 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
         if (!mounted || generation != current) return;
         draft = png == null ? null : await scanner.fromBytes(png);
       } else {
-        if (!cropFirst && scanner.supportsRegion) {
+        final useRegion =
+            scanner.supportsRegion && (source == OcrSource.camera || cropFirst);
+        if (useRegion) {
+          draft = await scanner(source, select: select);
+        } else if (scanner.supportsRegion) {
           draft = await scanner(
             source,
             select: (bytes) async {
@@ -172,7 +176,7 @@ class _SentenceReviewScreenState extends ConsumerState<SentenceReviewScreen> {
             },
           );
         } else {
-          draft = await scanner(source, select: cropFirst ? select : null);
+          draft = await scanner(source);
         }
       }
       if (!mounted || generation != current) return;
