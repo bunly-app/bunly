@@ -18,11 +18,15 @@ import java.util.concurrent.ArrayBlockingQueue
 /** Push to speak. Audio stays in memory for one turn; no remote fallback. */
 class JapaneseVoice(private val activity: Activity, private val player: SamplePlayer) {
     private val folder = "vosk-model-small-ja-0.22"
-    val available by lazy {
+    private val installer = SpeechPackInstaller.getInstance(activity.applicationContext)
+    @Volatile private var destroyed = false
+    private val bundled by lazy {
         Build.VERSION.SDK_INT >= 23 && runCatching {
             activity.assets.open("$folder/uuid").use { it.read() >= 0 }
         }.getOrDefault(false)
     }
+    val available: Boolean
+        get() = Build.VERSION.SDK_INT >= 23 && (installer.localModelDir() != null || bundled)
     private val captureWorker = Executors.newSingleThreadExecutor()
     @Volatile private var stopId = -1
     fun stop() { stopId = generation }
@@ -44,10 +48,23 @@ class JapaneseVoice(private val activity: Activity, private val player: SamplePl
     }
 
     fun destroy() {
+        destroyed = true
         permissionResult(false)
         release()
         worker.shutdown()
         captureWorker.shutdown()
+    }
+
+    fun install(result: MethodChannel.Result) {
+        if (available) {
+            result.success(true)
+            return
+        }
+        installer.install { ok ->
+            activity.runOnUiThread {
+                if (!destroyed) result.success(ok)
+            }
+        }
     }
 
     private var requesting: MethodChannel.Result? = null
@@ -186,7 +203,9 @@ class JapaneseVoice(private val activity: Activity, private val player: SamplePl
 
     private fun decode(id: Int, next: () -> ShortArray?): String? {
         if (id != generation) return null
-        val engine = model ?: Model(StorageService.sync(activity, folder, "bunly-speech")).also { model = it }
+        val path = installer.localModelDir()?.absolutePath
+            ?: StorageService.sync(activity, folder, "bunly-speech")
+        val engine = model ?: Model(path).also { model = it }
         if (id != generation) return null
         return Recognizer(engine, rate.toFloat()).use { recognizer ->
             val parts = StringBuilder()

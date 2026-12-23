@@ -66,6 +66,8 @@ import '../features/practice/domain/demo_practice.dart';
 import '../features/practice/domain/practice_storage.dart';
 import '../features/settings/domain/app_settings_repository.dart';
 import '../features/settings/domain/companion.dart';
+import '../features/settings/domain/japanese_packs.dart';
+import '../features/settings/presentation/japanese_packs_controller.dart';
 import '../features/settings/presentation/theme_controller.dart';
 import 'config.dart';
 
@@ -177,6 +179,23 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 final appSettingsRepositoryProvider = Provider<AppSettingsRepository?>(
   (ref) => null,
 );
+
+final japanesePackRepositoryProvider = Provider<JapanesePackRepository?>(
+  (ref) => null,
+);
+
+final ensureJapanesePacksProvider = Provider<EnsureJapanesePacks?>((ref) {
+  final repo = ref.watch(japanesePackRepositoryProvider);
+  return repo == null ? null : EnsureJapanesePacks(repo);
+});
+
+final japanesePacksControllerProvider =
+    StateNotifierProvider<JapanesePacksController, JapanesePacksState>(
+      (ref) => JapanesePacksController(
+        ref.watch(ensureJapanesePacksProvider),
+        onSpeechReady: () => ref.invalidate(tutorVoiceProvider),
+      ),
+    );
 
 final customizeCompanionProvider = Provider<CustomizeCompanion?>((ref) => null);
 

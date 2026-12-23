@@ -2,13 +2,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show EagerGestureRecognizer;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/providers.dart';
+import '../../settings/domain/japanese_packs.dart';
 
 class InkDraft {
   final strokes = <List<Offset>>[];
   void clear() => strokes.clear();
 }
 
-class InkPad extends StatefulWidget {
+class InkPad extends ConsumerStatefulWidget {
   const InkPad({
     super.key,
     required this.draft,
@@ -21,12 +25,13 @@ class InkPad extends StatefulWidget {
   final VoidCallback onDone;
   final ValueChanged<String> onText;
   @override
-  State<InkPad> createState() => _InkPadState();
+  ConsumerState<InkPad> createState() => _InkPadState();
 }
 
-class _InkPadState extends State<InkPad> {
+class _InkPadState extends ConsumerState<InkPad> {
   static const channel = MethodChannel('app.bunly.bunly/ink');
   bool ready = false, busy = false, downloading = false, recognizing = false;
+  bool _hasManager = false;
   String? error;
   List<String> choices = const [];
   int? pointer;
@@ -39,7 +44,23 @@ class _InkPadState extends State<InkPad> {
   @override
   void initState() {
     super.initState();
-    prepare('ready');
+    _hasManager = ref.read(japanesePackRepositoryProvider) != null;
+    if (_hasManager) {
+      ready = ref.read(japanesePacksControllerProvider).handwriting.isReady;
+      if (!ready) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            unawaited(
+              ref
+                  .read(japanesePacksControllerProvider.notifier)
+                  .ensurePack(JapanesePackKind.handwriting),
+            );
+          }
+        });
+      }
+    } else {
+      prepare('ready');
+    }
   }
 
   @override
@@ -159,7 +180,42 @@ class _InkPadState extends State<InkPad> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    if (!ready) {
+    if (_hasManager) {
+      ref.listen<bool>(
+        japanesePacksControllerProvider.select((s) => s.handwriting.isReady),
+        (prev, next) {
+          if (next && !ready) {
+            setState(() => ready = true);
+            if (strokes.isNotEmpty) schedule();
+          }
+        },
+      );
+      final pack = ref.watch(
+        japanesePacksControllerProvider.select((s) => s.handwriting),
+      );
+      if (!ready && !pack.isReady) {
+        return Column(
+          children: [
+            if (pack.isWorking)
+              const LinearProgressIndicator()
+            else
+              TextButton(
+                onPressed: () => unawaited(
+                  ref
+                      .read(japanesePacksControllerProvider.notifier)
+                      .retryPack(JapanesePackKind.handwriting),
+                ),
+                child: const Text('Tải gói viết tay tiếng Nhật'),
+              ),
+            Text(
+              pack.isWorking
+                  ? 'Đang tự động cài gói viết tay tiếng Nhật…'
+                  : (pack.errorMessage ?? 'Nét viết được xử lý trên máy.'),
+            ),
+          ],
+        );
+      }
+    } else if (!ready) {
       return Column(
         children: [
           if (busy)

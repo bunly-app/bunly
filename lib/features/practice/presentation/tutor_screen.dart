@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../grammar/presentation/listen_button.dart';
+import '../../settings/domain/japanese_packs.dart';
 import '../domain/dialogue.dart';
 import '../domain/tutor.dart';
 import '../domain/tutor_units.dart';
@@ -385,6 +386,9 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
         assisted ||
         (!repeat && current == null && checkpoint?.assisted == true);
     final mic = ref.watch(tutorVoiceProvider);
+    final speechPack = ref.watch(
+      japanesePacksControllerProvider.select((s) => s.speech),
+    );
     final theme = Theme.of(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
@@ -609,10 +613,37 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                                   ? cancel
                                   : mic.valueOrNull == true
                                   ? listen
-                                  : () => setState(
-                                      () => message =
-                                          'Chưa có gói nhận giọng Nhật trên máy. Bạn có thể gõ hoặc viết.',
-                                    ),
+                                  : () {
+                                      if (speechPack.isWorking) {
+                                        final pct = speechPack.progress != null
+                                            ? ' (${(speechPack.progress!.clamp(0.0, 1.0) * 100).round()}%)'
+                                            : '';
+                                        setState(
+                                          () => message =
+                                              'Đang tự động cài gói nhận giọng tiếng Nhật trên máy$pct… Bạn có thể gõ hoặc viết trong lúc chờ.',
+                                        );
+                                      } else if (speechPack.canRetry) {
+                                        unawaited(
+                                          ref
+                                              .read(
+                                                japanesePacksControllerProvider
+                                                    .notifier,
+                                              )
+                                              .retryPack(
+                                                JapanesePackKind.speech,
+                                              ),
+                                        );
+                                        setState(
+                                          () => message =
+                                              'Đang thử tải lại gói nhận giọng tiếng Nhật trên máy…',
+                                        );
+                                      } else {
+                                        setState(
+                                          () => message =
+                                              'Chưa có gói nhận giọng Nhật trên máy. Bạn có thể gõ hoặc viết.',
+                                        );
+                                      }
+                                    },
                               icon: Icon(
                                 listening ? Icons.stop_circle : Icons.mic_none,
                               ),

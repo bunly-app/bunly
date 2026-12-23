@@ -10,6 +10,7 @@ import 'app/bunly_app.dart';
 import 'app/config.dart';
 import 'app/providers.dart';
 import 'features/practice/data/local_scene.dart';
+import 'features/settings/data/android_japanese_pack_repository.dart';
 import 'features/settings/data/local_app_settings_repository.dart';
 import 'features/settings/data/local_companion_store.dart';
 import 'features/settings/domain/companion.dart';
@@ -82,6 +83,10 @@ Future<void> main() async {
           appSettingsRepositoryProvider.overrideWith(
             (ref) => LocalAppSettingsRepository(ref.watch(databaseProvider)),
           ),
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            japanesePackRepositoryProvider.overrideWithValue(
+              const AndroidJapanesePackRepository(),
+            ),
         ],
         child: const BunlyApp(),
       ),
