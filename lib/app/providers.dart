@@ -58,6 +58,7 @@ import '../features/learning/data/local_learning_repository.dart';
 import '../features/learning/domain/learning_overview.dart';
 import '../features/learning/domain/learning_repository.dart';
 import '../features/learning/domain/note.dart';
+import '../features/learning/data/signed_out_learning_repository.dart';
 import '../features/learning/domain/personal_repository.dart';
 import '../features/learning/domain/journey.dart';
 import '../features/learning/domain/save_note.dart';
@@ -392,7 +393,7 @@ final learningRepositoryProvider = Provider.autoDispose<LearningRepository>((
   ref,
 ) {
   final user = ref.watch(userProvider).valueOrNull;
-  if (user == null) throw StateError('A session is required');
+  if (user == null) return const SignedOutLearningRepository();
   final config = ref.watch(configProvider);
   return LocalLearningRepository(
     ref.watch(databaseProvider),
