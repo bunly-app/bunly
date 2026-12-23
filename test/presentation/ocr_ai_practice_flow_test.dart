@@ -199,14 +199,35 @@ void main() {
       final cameraBtn = find.byKey(const ValueKey('ocr-camera-button'));
       final input = find.byKey(const ValueKey('sentence-input'));
 
+      // Codec and PNG work run outside the widget test's fake clock.
+      Future<void> waitForImage({bool scanning = false}) async {
+        final image = find.descendant(
+          of: find.byType(RegionScreen),
+          matching: find.byType(RawImage),
+        );
+        bool ready() =>
+            scanning ? ocr.scanBytesCalls > 0 : image.evaluate().isNotEmpty;
+        for (var attempt = 0; attempt < 200 && !ready(); attempt++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(
+          ready(),
+          isTrue,
+          reason: scanning
+              ? 'PNG did not reach OCR'
+              : 'Region image did not decode',
+        );
+        await tester.pumpAndSettle();
+      }
+
       // 1) Tap Camera -> pushes RegionScreen without invoking OCR immediately.
       await _reveal(tester, cameraBtn, scrollable: list);
       await tester.tap(cameraBtn);
       await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 450)),
-      );
-      await tester.pumpAndSettle();
+      await waitForImage();
 
       final regionFinder = find.byType(RegionScreen);
       expect(regionFinder, findsOneWidget);
@@ -229,20 +250,14 @@ void main() {
       await _reveal(tester, cameraBtn, scrollable: list);
       await tester.tap(cameraBtn);
       await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 450)),
-      );
-      await tester.pumpAndSettle();
+      await waitForImage();
 
       final acceptBtn = find.text('Đọc vùng đã chọn');
       await tester.ensureVisible(acceptBtn);
       await tester.pumpAndSettle();
       await tester.tap(acceptBtn);
       await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 450)),
-      );
-      await tester.pumpAndSettle();
+      await waitForImage(scanning: true);
 
       expect(ocr.sourceCalls, [OcrSource.camera, OcrSource.camera]);
       expect(ocr.scanBytesCalls, 1);
