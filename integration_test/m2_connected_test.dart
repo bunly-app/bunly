@@ -40,10 +40,17 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
         }
         await tester.pumpAndSettle();
+        // Auth uses SingleChildScrollView. Profile and notes build lazily.
+        if (finder.evaluate().isNotEmpty) {
+          await tester.ensureVisible(finder);
+          await tester.pumpAndSettle();
+          return;
+        }
         final scrolling = find
-            .descendant(
-              of: find.byType(ListView).first,
-              matching: find.byType(Scrollable),
+            .byWidgetPredicate(
+              (widget) =>
+                  widget is Scrollable &&
+                  widget.axisDirection == AxisDirection.down,
             )
             .first;
         final state = tester.state<ScrollableState>(scrolling);
@@ -62,10 +69,9 @@ void main() {
         await waitFor(find.text('Tạo tài khoản mới'));
         await tester.enterText(find.byType(TextField).at(0), email);
         await tester.enterText(find.byType(TextField).at(1), password);
-        await tester.tap(find.text('Đăng nhập').last);
-        await tester.pumpAndSettle();
-        await waitFor(find.byKey(const ValueKey('daily-start')));
-        await tester.tap(find.text('Học'));
+        final submit = find.widgetWithText(FilledButton, 'Đăng nhập');
+        await reveal(submit);
+        await tester.tap(submit);
         await tester.pumpAndSettle();
         await waitFor(find.byKey(const ValueKey('grammar-search')));
       }
@@ -157,18 +163,16 @@ void main() {
       }
       if (signupFirst) {
         await waitFor(find.text('Tạo tài khoản mới'));
+        await reveal(find.text('Tạo tài khoản mới'));
         await tester.tap(find.text('Tạo tài khoản mới'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).at(0), emailA);
         await tester.enterText(find.byType(TextField).at(1), password);
+        await tester.enterText(find.byType(TextField).at(2), password);
         await reveal(find.text('Đăng ký'));
         await tester.tap(find.text('Đăng ký'));
         await tester.pump();
-        await waitFor(
-          find.text(
-            'Kiểm tra hộp thư để xác nhận tài khoản, sau đó đăng nhập.',
-          ),
-        );
+        await waitFor(find.text('Kiểm tra hộp thư của bạn'));
         final probe = SupabaseClient(
           config.supabaseUrl,
           config.supabaseAnonKey,
@@ -200,7 +204,9 @@ void main() {
         } finally {
           await probe.dispose();
         }
-        await tester.tap(find.text('Đã có tài khoản? Đăng nhập'));
+        final returnToLogin = find.text('Đã xác nhận — Đến đăng nhập');
+        await reveal(returnToLogin);
+        await tester.tap(returnToLogin);
         await tester.pumpAndSettle();
       }
       await login(emailA);
@@ -216,9 +222,13 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await syncNow();
-      await tester.enterText(find.byType(TextField).first, 'たい');
+      await tester.enterText(
+        find.byKey(const ValueKey('grammar-search')),
+        'たい',
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('N5 ·').last);
+      await reveal(find.text('N5 · 〜たい'));
+      await tester.tap(find.text('N5 · 〜たい'));
       await tester.pumpAndSettle();
       await reveal(find.text('Lưu mẫu'));
       await tester.tap(find.text('Lưu mẫu'));
@@ -309,9 +319,13 @@ void main() {
       await waitFor(find.text('Tạo tài khoản mới'));
       await login(emailB);
       await syncNow();
-      await tester.enterText(find.byType(TextField).first, 'たい');
+      await tester.enterText(
+        find.byKey(const ValueKey('grammar-search')),
+        'たい',
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('N5 ·').last);
+      await reveal(find.text('N5 · 〜たい'));
+      await tester.tap(find.text('N5 · 〜たい'));
       await tester.pumpAndSettle();
       await reveal(find.text('Lưu mẫu'));
       expect(find.text('Bỏ lưu mẫu'), findsNothing);

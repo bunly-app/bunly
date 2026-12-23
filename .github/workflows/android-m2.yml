@@ -57,6 +57,7 @@ jobs:
           p = Path('config/m2-test.local.json')
           config = json.loads(p.read_text())
           config['SUPABASE_URL'] = 'http://10.0.2.2:54321'
+          config['BUNLY_SYNC_LEARNING'] = 'true'  # Disposable emulator accounts on local Supabase only.
           config['TEST_OFFLINE_CYCLE'] = 'true'
           config['TEST_CONTROL_URL'] = 'http://10.0.2.2:54325'
           config['TEST_CONTROL_TOKEN'] = secrets.token_hex(16)
