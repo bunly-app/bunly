@@ -179,12 +179,16 @@ class _RecallScreenState extends State<RecallScreen> {
                         );
                       },
                     ),
+                    const SizedBox(height: 16),
                     ListenButton(card.example.japanese, expanded: true),
-                    if (shown)
+                    if (shown) ...[
+                      const SizedBox(height: 6),
                       EchoButton(
                         card.example.japanese,
                         card.example.vietnamese,
                       ),
+                    ],
+                    const SizedBox(height: 12),
                     if (!shown)
                       FilledButton(
                         onPressed: () => setState(() => shown = true),
@@ -195,6 +199,7 @@ class _RecallScreenState extends State<RecallScreen> {
                         onPressed: () => grade(true),
                         child: const Text('Đã nhớ'),
                       ),
+                      const SizedBox(height: 8),
                       TextButton(
                         onPressed: () => grade(false),
                         child: const Text('Ôn lại cuối lượt'),
@@ -219,15 +224,18 @@ class _RecallScreenState extends State<RecallScreen> {
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 24),
-                    if (missed.isNotEmpty)
+                    if (missed.isNotEmpty) ...[
                       FilledButton(
                         onPressed: () => setState(() => start(missed)),
                         child: Text('Ôn lại ${missed.length} mẫu'),
                       ),
+                      const SizedBox(height: 10),
+                    ],
                     OutlinedButton(
                       onPressed: () => setState(() => start(widget.points)),
                       child: const Text('Trộn thẻ mới'),
                     ),
+                    const SizedBox(height: 8),
                     TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: const Text('Xong'),

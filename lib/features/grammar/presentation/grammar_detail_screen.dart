@@ -138,20 +138,25 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                 ),
                 const SizedBox(height: 16),
               ],
-              if (hasTutor)
+              if (hasTutor) ...[
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   title: const Text('Cách dùng và ví dụ'),
                   children: [
                     ListTile(
+                      contentPadding: EdgeInsets.zero,
                       title: Text(point.formula),
                       subtitle: Text(point.usage),
                     ),
                     for (final example in examples)
-                      GrammarExamplePanel(example: example),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: GrammarExamplePanel(example: example),
+                      ),
                   ],
-                )
-              else ...[
+                ),
+                const SizedBox(height: 16),
+              ] else ...[
                 LearningSection(
                   children: [
                     Text(
@@ -212,7 +217,7 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                 '〜に・へ（方向）',
                 '〜で（手段・道具）',
                 '〜の〜',
-              }.contains(point.pattern))
+              }.contains(point.pattern)) ...[
                 OutlinedButton.icon(
                   onPressed: () => Navigator.push(
                     context,
@@ -223,6 +228,8 @@ class _GrammarDetailScreenState extends ConsumerState<GrammarDetailScreen> {
                   icon: const Icon(Icons.gesture_rounded),
                   label: const Text('Vẽ trợ từ · Chuyến đi Phú Sĩ'),
                 ),
+                const SizedBox(height: 16),
+              ],
               LearningControls(grammarId: point.id),
               if (hasCuratedPractice || point.pattern == '〜たことがある') ...[
                 const SizedBox(height: 14),

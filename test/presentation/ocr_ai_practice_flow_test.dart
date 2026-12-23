@@ -643,13 +643,12 @@ void main() {
       );
       await _reveal(
         tester,
-        find.textContaining('Đã điền chữ từ OCR trên thiết bị'),
+        find.byKey(const ValueKey('ocr-review-summary')),
         scrollable: reviewScroll,
+        delta: -150,
       );
-      expect(
-        find.textContaining('Đã điền chữ từ OCR trên thiết bị'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('ocr-review-summary')), findsOneWidget);
+      expect(find.textContaining('Đã đọc chữ từ ảnh'), findsOneWidget);
       await _reveal(
         tester,
         find.byKey(const ValueKey('sentence-input')),
@@ -706,12 +705,16 @@ void main() {
           .first;
       await _reveal(
         tester,
-        find.text('Đoạn khớp trong câu: 「行ったことがある」'),
+        find.text('Trong câu: 「行ったことがある」'),
         scrollable: resultScroll,
         delta: 180,
       );
-      expect(find.text('N4 · 〜たことがある'), findsOneWidget);
-      expect(find.text('Đoạn khớp trong câu: 「行ったことがある」'), findsOneWidget);
+      expect(find.text('N4'), findsOneWidget);
+      expect(find.text('〜たことがある'), findsOneWidget);
+      expect(find.text('Trong câu: 「行ったことがある」'), findsOneWidget);
+      expect(find.textContaining('Hybrid AI'), findsNothing);
+      expect(find.textContaining('Gemini Cloud'), findsNothing);
+      expect(find.textContaining('ms'), findsNothing);
 
       // 5) Bookmark pattern & save note from SentenceResultScreen.
       await _revealAndTap(
@@ -983,25 +986,24 @@ void main() {
         scrollable: reviewScroll,
       );
 
-      // Post-processing cleaned intra-CJK spaces and displayed OCR confidence + low-confidence warning.
-      expect(
-        find.byKey(const ValueKey('ocr-confidence-badge')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('ocr-postprocessed-badge')),
-        findsOneWidget,
-      );
+      // Learner-friendly OCR summary shows gentle warning without developer telemetry.
+      expect(find.byKey(const ValueKey('ocr-review-summary')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('ocr-low-confidence-warning')),
         findsOneWidget,
       );
+      expect(find.textContaining('Một vài chữ hơi mờ'), findsOneWidget);
+      expect(find.textContaining('18 ms'), findsNothing);
+      expect(find.textContaining('62%'), findsNothing);
+      expect(find.textContaining('Đã làm sạch khoảng trắng'), findsNothing);
+      expect(find.textContaining('So với chữ nhận được'), findsNothing);
 
       // Tap the first candidate sentence chip to focus on the unseen sentence.
       await _revealAndTap(
         tester,
-        find.widgetWithText(ActionChip, '北海道でスキーをしたことがあります。'),
+        find.widgetWithText(ChoiceChip, '北海道でスキーをしたことがあります。'),
         scrollable: reviewScroll,
+        delta: -150,
       );
       expect(
         tester
@@ -1011,12 +1013,14 @@ void main() {
         '北海道でスキーをしたことがあります。',
       );
 
-      // Confirm in 100% offline mode -> OnDeviceGrammarDetector matches N4 〜たことがある with span & confidence!
+      // Confirm in 100% offline mode -> OnDeviceGrammarDetector matches N4 〜たことがある with span & friendly badge!
       await tester.tap(find.byKey(const ValueKey('sentence-primary-cta')));
       await tester.pumpAndSettle();
 
       expect(find.byType(SentenceResultScreen), findsOneWidget);
-      expect(find.text('OCR + Nhận diện trên máy'), findsOneWidget);
+      expect(find.text('Đọc từ ảnh'), findsOneWidget);
+      expect(find.textContaining('Chưa qua AI'), findsNothing);
+      expect(find.textContaining('Hybrid AI'), findsNothing);
 
       final resultScroll = find
           .descendant(
@@ -1026,11 +1030,12 @@ void main() {
           .first;
       await _reveal(
         tester,
-        find.text('N4 · 〜たことがある'),
+        find.text('〜たことがある'),
         scrollable: resultScroll,
         delta: 180,
       );
-      expect(find.text('N4 · 〜たことがある'), findsOneWidget);
+      expect(find.text('N4'), findsOneWidget);
+      expect(find.text('〜たことがある'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('ondevice-confidence-g1')),
         findsOneWidget,

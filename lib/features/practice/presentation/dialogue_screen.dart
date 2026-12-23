@@ -209,6 +209,7 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
               children: [
                 Wrap(
                   spacing: 6,
+                  runSpacing: 6,
                   children: [
                     for (final item in Dialogue.values)
                       ChoiceChip(
@@ -244,7 +245,7 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                   ),
                 if (answers.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.fromLTRB(0, 8, 0, 12),
                     child: Text(
                       answers.last,
                       textAlign: TextAlign.end,
@@ -310,7 +311,9 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                     'Đã đáp đủ $total lượt',
                     style: theme.textTheme.titleLarge,
                   ),
+                  const SizedBox(height: 4),
                   Text('Số lượt đã thử lại · ${retried.length}'),
+                  const SizedBox(height: 8),
                   for (final (i, exchange) in scene.turns.indexed)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -318,6 +321,7 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                       subtitle: Text(answers[i]),
                       trailing: ListenButton(exchange.sample),
                     ),
+                  const SizedBox(height: 16),
                   FilledButton(
                     onPressed: () => changeScene(
                       Dialogue.values[(scene.index + 1) %
@@ -325,6 +329,7 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                     ),
                     child: const Text('Tình huống tiếp theo'),
                   ),
+                  const SizedBox(height: 8),
                   TextButton(
                     onPressed: () => changeScene(scene),
                     child: const Text('Luyện lại'),
@@ -359,6 +364,7 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                       }
                     },
                   ),
+                  const SizedBox(height: 12),
                   if (recording)
                     FilledButton.tonalIcon(
                       onPressed: cancel,
@@ -368,6 +374,7 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                   else ...[
                     Wrap(
                       spacing: 6,
+                      runSpacing: 6,
                       children: [
                         for (final part in tiles)
                           ActionChip(
@@ -382,8 +389,11 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                           ),
                       ],
                     ),
-                    if (hasMic)
+                    if (hasMic) ...[
+                      const SizedBox(height: 8),
                       Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
                         children: [
                           if (japanese == true)
                             TextButton.icon(
@@ -399,7 +409,9 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                             ),
                         ],
                       ),
-                    if (message != null)
+                    ],
+                    if (message != null) ...[
+                      const SizedBox(height: 8),
                       FrogCoach(
                         reaction == CoachTone.retry
                             ? 'Thử một cách nói khác nhé!'
@@ -407,25 +419,32 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                         detail: reaction == CoachTone.retry ? message : null,
                         tone: reaction ?? CoachTone.hint,
                       ),
+                    ],
                     const SizedBox(height: 8),
                     FilledButton(
                       onPressed: submit,
                       child: const Text('Trả lời'),
                     ),
                     if (showAnswer) ...[
+                      const SizedBox(height: 12),
                       Text(
                         line.sample,
                         style: theme.textTheme.titleMedium,
                         textAlign: TextAlign.center,
                       ),
+                      const SizedBox(height: 4),
                       ListenButton(line.sample, expanded: true),
-                    ] else
+                    ] else ...[
+                      const SizedBox(height: 8),
                       TextButton(
                         onPressed: () => setState(() => showAnswer = true),
                         child: const Text('Xem câu mẫu'),
                       ),
+                    ],
+                    const SizedBox(height: 4),
                     EchoButton(line.sample, line.goal),
-                    if (!hasMic && speechPack.canRetry)
+                    if (!hasMic && speechPack.canRetry) ...[
+                      const SizedBox(height: 4),
                       TextButton(
                         onPressed: () => unawaited(
                           ref
@@ -436,6 +455,8 @@ class _DialogueState extends ConsumerState<DialogueScreen> {
                           'Thử tải lại gói nhận giọng tiếng Nhật',
                         ),
                       ),
+                    ],
+                    const SizedBox(height: 8),
                     Text(
                       hasMic
                           ? 'Mic theo lượt trên máy · Đối chiếu theo mẫu'

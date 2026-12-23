@@ -187,7 +187,7 @@ class EmailVerificationScreen extends ConsumerWidget {
                       ),
                     ],
                     const SizedBox(height: 16),
-                    if (!previewMode)
+                    if (!previewMode) ...[
                       FilledButton.icon(
                         onPressed: state.isLoading
                             ? null
@@ -214,7 +214,8 @@ class EmailVerificationScreen extends ConsumerWidget {
                               : 'Gửi lại email xác nhận',
                         ),
                       ),
-                    const SizedBox(height: 10),
+                      const SizedBox(height: 10),
+                    ],
                     OutlinedButton(
                       onPressed: state.isLoading
                           ? null

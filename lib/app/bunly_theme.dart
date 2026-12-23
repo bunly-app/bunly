@@ -191,8 +191,8 @@ ThemeData bunlyTheme(Brightness brightness) {
           secondaryContainer: const Color(0xFFE6F4D2),
           onSecondaryContainer: const Color(0xFF1D4023),
           tertiary: const Color(0xFF34493C),
-          tertiaryContainer: const Color(0xFF4B6152),
-          onTertiaryContainer: const Color(0xFFC2DBC8),
+          tertiaryContainer: const Color(0xFFF3E7C8),
+          onTertiaryContainer: const Color(0xFF3E2E08),
           surface: const Color(0xFFFFFCF6),
           surfaceContainerLowest: Colors.white,
           surfaceContainerLow: const Color(0xFFF7F7EF),
@@ -346,11 +346,14 @@ ThemeData bunlyTheme(Brightness brightness) {
       checkmarkColor: colors.onPrimary,
       secondarySelectedColor: colors.primary,
       labelStyle: type.labelLarge?.copyWith(
-        color: WidgetStateColor.resolveWith(
-          (states) => states.contains(WidgetState.selected)
+        color: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return colors.onSurface.withValues(alpha: 0.38);
+          }
+          return states.contains(WidgetState.selected)
               ? colors.onPrimary
-              : colors.onSurface,
-        ),
+              : colors.onSurface;
+        }),
         fontSize: 13,
         fontWeight: FontWeight.w600,
       ),

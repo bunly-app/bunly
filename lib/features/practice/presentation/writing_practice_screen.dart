@@ -143,11 +143,14 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
                       ),
                     ),
                     if (speechWarning != null)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          speechWarning!,
-                          style: TextStyle(color: colors.error),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            speechWarning!,
+                            style: TextStyle(color: colors.error),
+                          ),
                         ),
                       ),
                     if (speechDraft?.confidence case final confidence?)
@@ -177,7 +180,8 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
                     ),
                     onChanged: (_) => setState(() {}),
                   ),
-                  if (voice && speechDraft != null)
+                  const SizedBox(height: 8),
+                  if (voice && speechDraft != null) ...[
                     for (final alt in speechDraft!.alternatives)
                       TextButton(
                         onPressed: listening
@@ -192,6 +196,8 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
                               }),
                         child: Text(alt),
                       ),
+                    const SizedBox(height: 6),
+                  ],
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
@@ -221,12 +227,14 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
                     icon: const Icon(Icons.compare_arrows_rounded),
                     label: const Text('Đối chiếu câu tham khảo'),
                   ),
+                  const SizedBox(height: 8),
                   TextButton.icon(
                     onPressed: () => setState(() => hint = !hint),
                     icon: const Icon(Icons.lightbulb_outline_rounded),
                     label: Text(hint ? 'Ẩn gợi ý' : 'Xem gợi ý cấu trúc'),
                   ),
-                  if (hint)
+                  if (hint) ...[
+                    const SizedBox(height: 8),
                     LearningSection(
                       children: [
                         Text(
@@ -237,6 +245,7 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
                         Text(voice ? '登る → 登った' : '行く → 行った'),
                       ],
                     ),
+                  ],
                   const SizedBox(height: 12),
                   Text(
                     'Đối chiếu trên máy · Bản nháp mất khi rời bài.',
@@ -260,6 +269,7 @@ class _WritingPracticeScreenState extends ConsumerState<WritingPracticeScreen> {
                     icon: const Icon(Icons.edit_note_rounded),
                     label: const Text('Tự sửa và thử lại'),
                   ),
+                  const SizedBox(height: 8),
                   TextButton(
                     onPressed: () => Navigator.maybePop(context),
                     child: const Text('Xong'),
@@ -309,6 +319,7 @@ class _FeedbackComparisonSection extends StatelessWidget {
               : 'Tìm thấy mẫu rồi! Cùng so sánh ý nghĩa nhé.',
           tone: match == null ? CoachTone.hint : CoachTone.correct,
         ),
+        const SizedBox(height: 10),
         Text('Câu của bạn', style: type.labelLarge),
         const SizedBox(height: 6),
         SelectableText(userAnswer, style: type.titleLarge),
@@ -322,8 +333,10 @@ class _FeedbackComparisonSection extends StatelessWidget {
             ),
           ),
         ),
-        if (match?.span case final span?)
+        if (match?.span case final span?) ...[
+          const SizedBox(height: 4),
           Text('「${span.text}」', style: type.bodyLarge),
+        ],
         const Divider(height: 28),
         Text('Câu tham khảo', style: type.labelLarge),
         const SizedBox(height: 6),

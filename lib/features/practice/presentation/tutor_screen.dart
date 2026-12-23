@@ -36,12 +36,14 @@ class _TutorIntroState extends ConsumerState<TutorIntro> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('${unit.level}   /   Gia sư', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 4),
         Text(
           unit.pattern,
           style: theme.textTheme.displaySmall?.copyWith(
             fontWeight: FontWeight.bold,
           ),
         ),
+        const SizedBox(height: 6),
         Text(unit.meaning, style: theme.textTheme.titleMedium),
         const SizedBox(height: 14),
         TutorArt(place: unit.prompts.first.place),
@@ -49,6 +51,8 @@ class _TutorIntroState extends ConsumerState<TutorIntro> {
         TextButton(
           onPressed: () => setState(() => wish = !wish),
           child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (unit.stem.isNotEmpty)
@@ -66,21 +70,28 @@ class _TutorIntroState extends ConsumerState<TutorIntro> {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
               const Icon(Icons.swap_horiz_rounded),
             ],
           ),
         ),
-        Center(child: Text(wish ? unit.rule : 'Chạm để xem cách dùng mẫu này')),
+        const SizedBox(height: 4),
+        Center(
+          child: Text(
+            wish ? unit.rule : 'Chạm để xem cách dùng mẫu này',
+            textAlign: TextAlign.center,
+          ),
+        ),
         const SizedBox(height: 14),
         Row(
           children: [
             Expanded(
               child: Text(unit.sample, style: theme.textTheme.titleLarge),
             ),
+            const SizedBox(width: 8),
             ListenButton(unit.sample),
           ],
         ),
+        const SizedBox(height: 6),
         Text(unit.translation),
         const SizedBox(height: 16),
         FilledButton.icon(
@@ -423,11 +434,13 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                                   'Nhận giọng trên máy',
                                   style: theme.textTheme.titleLarge,
                                 ),
+                                const SizedBox(height: 4),
                                 const Text(
                                   'Dùng âm thanh có sẵn. Mic vẫn tắt.',
                                 ),
                                 const SizedBox(height: 20),
                                 const Text('Câu gốc'),
+                                const SizedBox(height: 4),
                                 Text(
                                   unit.sample,
                                   style: theme.textTheme.titleLarge,
@@ -456,6 +469,7 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                                         Text(
                                           'Vosk nhận được · ${timer.elapsedMilliseconds} ms',
                                         ),
+                                        const SizedBox(height: 4),
                                         Text(
                                           heard,
                                           style: theme.textTheme.titleLarge,
@@ -519,6 +533,7 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                           onPressed: () => Navigator.pop(context, true),
                           child: const Text('Xong'),
                         ),
+                        const SizedBox(height: 8),
                         TextButton(
                           onPressed: () => setState(() {
                             repeat = true;
@@ -544,8 +559,11 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                             prompt.question,
                             style: theme.textTheme.titleLarge,
                           ),
-                        if (stage == TutorStage.weekend && widget.id == taiId)
+                        if (stage == TutorStage.weekend &&
+                            widget.id == taiId) ...[
+                          const SizedBox(height: 6),
                           const Text('週末、何をしたいですか。'),
+                        ],
                         const SizedBox(height: 14),
                         TextField(
                           key: const ValueKey('tutor-draft'),
@@ -563,8 +581,11 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                           ),
                           onChanged: (_) => setState(() => message = null),
                         ),
+                        const SizedBox(height: 8),
                         Wrap(
                           alignment: WrapAlignment.spaceEvenly,
+                          spacing: 4,
+                          runSpacing: 4,
                           children: [
                             TextButton.icon(
                               onPressed: busy
@@ -652,7 +673,9 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                           ],
                         ),
                         if (listening) ...[
+                          const SizedBox(height: 10),
                           const LinearProgressIndicator(),
+                          const SizedBox(height: 8),
                           if (!decoding)
                             TextButton.icon(
                               onPressed: () {
@@ -667,7 +690,8 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                               'Đang chuyển giọng nói thành chữ trên máy…',
                             ),
                         ],
-                        if (writing)
+                        if (writing) ...[
+                          const SizedBox(height: 10),
                           InkPad(
                             key: padKey,
                             draft: ink,
@@ -680,7 +704,9 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                                   : 'Nét chưa chọn vẫn còn ở mục Viết.';
                             }),
                           ),
-                        if (message != null)
+                        ],
+                        if (message != null) ...[
+                          const SizedBox(height: 10),
                           FrogCoach(
                             tone == CoachTone.retry
                                 ? 'Cùng sửa một chút nhé!'
@@ -688,7 +714,9 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                             tone: tone,
                             detail: tone == CoachTone.retry ? message : null,
                           ),
-                        if (!writing)
+                        ],
+                        if (!writing) ...[
+                          const SizedBox(height: 12),
                           FilledButton(
                             key: const ValueKey('tutor-submit'),
                             onPressed:
@@ -701,13 +729,14 @@ class _TutorScreenState extends ConsumerState<TutorScreen>
                                 : () => submit(stage),
                             child: Text(busy ? 'Đang lưu…' : 'Trả lời'),
                           ),
-                        if (!writing)
+                          const SizedBox(height: 8),
                           TextButton(
                             onPressed: busy || checkingAccess || listening
                                 ? null
                                 : () => help(stage, 'Ví dụ: ${prompt.example}'),
                             child: const Text('Xem câu mẫu'),
                           ),
+                        ],
                       ],
                     ],
                   ),

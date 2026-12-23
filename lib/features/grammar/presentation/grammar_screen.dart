@@ -376,14 +376,19 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                       Align(
                         alignment: Alignment.centerLeft,
                         child: TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.only(right: 12),
+                          ),
                           icon: const Icon(Icons.arrow_back_rounded),
                           label: const Text('Về bài hôm nay'),
                           onPressed: _returnToToday,
                         ),
                       ),
                     levelFilter(),
+                    const SizedBox(height: 6),
                     Wrap(
                       spacing: 12,
+                      runSpacing: 6,
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
@@ -572,11 +577,13 @@ class _GrammarScreenState extends ConsumerState<GrammarScreen> {
                       child: LearningSection(
                         children: [
                           const Text('Không tìm thấy mẫu phù hợp.'),
-                          if (filtered)
+                          if (filtered) ...[
+                            const SizedBox(height: 8),
                             TextButton(
                               onPressed: _clearFilters,
                               child: const Text('Xóa tìm kiếm và bộ lọc'),
                             ),
+                          ],
                         ],
                       ),
                     ),
@@ -789,9 +796,11 @@ class _GrammarListSkeleton extends StatelessWidget {
         const SizedBox(height: 14),
         Wrap(
           alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
           children: [
             Icon(Icons.cloud_sync_outlined, size: 16, color: colors.secondary),
-            const SizedBox(width: 8),
             Text(
               'Đang tải cấu trúc từ kho dữ liệu…',
               style: Theme.of(

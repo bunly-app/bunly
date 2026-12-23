@@ -282,6 +282,7 @@ class TodayScreen extends ConsumerWidget {
                             style: Theme.of(context).textTheme.labelLarge
                                 ?.copyWith(color: colors.primary),
                           ),
+                          const SizedBox(height: 4),
                           Text(
                             finished ? 'Đã ôn 2 câu xin phép' : title,
                             style: Theme.of(context).textTheme.titleLarge,
@@ -293,6 +294,7 @@ class TodayScreen extends ConsumerWidget {
                               locale: const Locale('ja'),
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
+                            const SizedBox(height: 4),
                             const Text('Tôi chụp ảnh được không?'),
                             if (nextReview != null &&
                                 nextReview.isAfter(now)) ...[

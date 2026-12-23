@@ -120,18 +120,6 @@ class JapanesePacksBanner extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (!working)
-                    TextButton(
-                      key: const ValueKey('japanese-packs-retry'),
-                      onPressed: () => ref
-                          .read(japanesePacksControllerProvider.notifier)
-                          .retryMissing(),
-                      style: TextButton.styleFrom(
-                        foregroundColor: fg,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      child: const Text('Thử lại'),
-                    ),
                   IconButton(
                     tooltip: 'Ẩn thông báo',
                     icon: Icon(Icons.close, size: 18, color: fg),
@@ -142,6 +130,23 @@ class JapanesePacksBanner extends ConsumerWidget {
                   ),
                 ],
               ),
+              if (!working) ...[
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    key: const ValueKey('japanese-packs-retry'),
+                    onPressed: () => ref
+                        .read(japanesePacksControllerProvider.notifier)
+                        .retryMissing(),
+                    style: TextButton.styleFrom(
+                      foregroundColor: fg,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    child: const Text('Thử lại'),
+                  ),
+                ),
+              ],
               if (working) ...[
                 const SizedBox(height: 8),
                 LinearProgressIndicator(

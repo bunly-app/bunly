@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -25,86 +27,92 @@ class FujiBanner extends ConsumerWidget {
     return SizedBox(
       height: height,
       width: double.infinity,
-      child: Stack(
-        alignment: Alignment.bottomCenter,
-        children: [
-          Positioned.fill(
-            child: Image.asset(
-              'assets/images/fuji_trail.png',
-              fit: BoxFit.cover,
-              cacheWidth: 1280,
-              excludeFromSemantics: true,
-            ),
-          ),
-          Positioned(
-            bottom: height * .07,
-            child: Container(
-              width: height * .47,
-              height: height * .06,
-              decoration: const BoxDecoration(
-                color: Color(0x403b321b),
-                shape: BoxShape.rectangle,
-                borderRadius: BorderRadius.all(Radius.elliptical(50, 8)),
-              ),
-            ),
-          ),
-          Frog(preview ?? pet.hat, size: height * .91),
-          if (editable) ...[
-            Positioned(
-              right: 10,
-              bottom: 10,
-              child: Container(
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width * .29,
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xfffffbee),
-                  borderRadius: BorderRadius.circular(28),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        pet.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xff22412a),
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    const Icon(
-                      Icons.edit_rounded,
-                      size: 15,
-                      color: Color(0xff22412a),
-                    ),
-                  ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxChipWidth = math.max(
+            48.0,
+            (constraints.maxWidth - height * .91) / 2 - 14,
+          );
+          return Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/images/fuji_trail.png',
+                  fit: BoxFit.cover,
+                  cacheWidth: 1280,
+                  excludeFromSemantics: true,
                 ),
               ),
-            ),
-            Positioned.fill(
-              child: Semantics(
-                label: 'Tùy chỉnh bạn đồng hành ${pet.name}',
-                button: true,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    key: const ValueKey('edit-companion'),
-                    onTap: () => editCompanion(context),
+              Positioned(
+                bottom: height * .07,
+                child: Container(
+                  width: height * .47,
+                  height: height * .06,
+                  decoration: const BoxDecoration(
+                    color: Color(0x403b321b),
+                    shape: BoxShape.rectangle,
+                    borderRadius: BorderRadius.all(Radius.elliptical(50, 8)),
                   ),
                 ),
               ),
-            ),
-          ],
-        ],
+              Frog(preview ?? pet.hat, size: height * .91),
+              if (editable) ...[
+                Positioned(
+                  right: 10,
+                  bottom: 10,
+                  child: Container(
+                    constraints: BoxConstraints(maxWidth: maxChipWidth),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xfffffbee),
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            pet.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xff22412a),
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        const Icon(
+                          Icons.edit_rounded,
+                          size: 15,
+                          color: Color(0xff22412a),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: Semantics(
+                    label: 'Tùy chỉnh bạn đồng hành ${pet.name}',
+                    button: true,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        key: const ValueKey('edit-companion'),
+                        onTap: () => editCompanion(context),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -208,6 +216,7 @@ class _EditorState extends ConsumerState<_Editor> {
               if (error != null) setState(() => error = null);
             },
           ),
+          const SizedBox(height: 16),
           Text('Phụ kiện', style: theme.textTheme.titleLarge),
           const SizedBox(height: 12),
           LayoutBuilder(
@@ -218,7 +227,8 @@ class _EditorState extends ConsumerState<_Editor> {
                   ? 2
                   : 3;
               final width =
-                  (constraints.maxWidth - (columns - 1) * 10) / columns;
+                  ((constraints.maxWidth - (columns - 1) * 10) / columns)
+                      .floorToDouble();
               return Wrap(
                 spacing: 10,
                 runSpacing: 10,
@@ -263,6 +273,8 @@ class _EditorState extends ConsumerState<_Editor> {
                                         ),
                                         child: Text(
                                           hat.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           textAlign: TextAlign.center,
                                           style: theme.textTheme.labelMedium
                                               ?.copyWith(

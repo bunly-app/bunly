@@ -174,23 +174,15 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
         ? (ai.remainingQuota != null
               ? 'Phân tích AI · Còn ${ai.remainingQuota} lượt'
               : 'Phân tích AI')
-        : hasOnDeviceMatches
-        ? (widget.sourceIsOcr
-              ? 'OCR + Nhận diện trên máy'
-              : 'Nhận diện ngữ pháp trên máy')
         : widget.sourceIsOcr
-        ? 'OCR trên máy · Chưa qua AI'
-        : 'Chưa qua AI/OCR';
+        ? 'Đọc từ ảnh'
+        : 'Phân tích trên máy';
 
     final sourceText = ai != null
-        ? (ai.isHybridEdgeCloud
-              ? 'Nguồn: Hybrid AI — Lọc ${ai.onDeviceCandidatesCount} ứng viên trên thiết bị + xác nhận Gemini Cloud${ai.latencyMs != null ? ' (${ai.latencyMs}ms)' : ''}.'
-              : widget.sourceIsOcr
-              ? 'Nguồn: OCR trên máy + văn bản bạn đã sửa và xác nhận gửi AI.'
-              : 'Nguồn: văn bản bạn đã nhập/sửa và xác nhận gửi AI.')
+        ? 'Phân tích AI dựa trên câu bạn xác nhận.'
         : (widget.sourceIsOcr
-              ? 'Ảnh · Xử lý trên máy'
-              : 'Câu nhập tay · Xử lý trên máy');
+              ? 'Đọc từ ảnh · Xử lý trực tiếp trên máy'
+              : 'Xử lý trực tiếp trên máy');
 
     return Scaffold(
       appBar: AppBar(title: const Text('Ngữ pháp trong câu')),
@@ -219,12 +211,12 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              'CÂU BẠN ĐÃ XÁC NHẬN',
+                              'Câu tiếng Nhật',
                               style: Theme.of(context).textTheme.labelSmall
                                   ?.copyWith(
                                     color: colors.secondary,
                                     fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.5,
+                                    letterSpacing: 0.3,
                                   ),
                             ),
                           ),
@@ -307,24 +299,6 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              if (ai != null)
-                LearningNotice(
-                  title: points.isNotEmpty
-                      ? 'Kết quả nhận diện ngữ pháp AI'
-                      : 'AI chưa khớp mẫu trong kho hiện có',
-                  icon: Icons.auto_awesome,
-                  message: points.isNotEmpty
-                      ? 'Chọn một mẫu để kiểm tra cách dùng trong câu.'
-                      : 'Thử sửa câu hoặc tra cứu theo từ khóa.',
-                )
-              else
-                LearningNotice(
-                  title: 'Kết quả đối chiếu cục bộ',
-                  message: points.isEmpty
-                      ? 'Thử sửa câu hoặc tra cứu theo từ khóa.'
-                      : 'Chọn một mẫu để xem cách dùng và ví dụ.',
-                ),
               const SizedBox(height: 18),
               Row(
                 children: [
@@ -342,6 +316,7 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -428,14 +403,6 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                             runSpacing: 6,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Text(
-                                '${point.level} · ${point.pattern}',
-                                style: Theme.of(context).textTheme.titleLarge
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: colors.primary,
-                                    ),
-                              ),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
@@ -454,6 +421,14 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                                       ),
                                 ),
                               ),
+                              Text(
+                                point.pattern,
+                                style: Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: colors.primary,
+                                    ),
+                              ),
                               if (entry.confidencePercent != null)
                                 Container(
                                   key: ValueKey(
@@ -470,8 +445,8 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                                   child: Text(
                                     entry.matchSource ==
                                             OnDeviceMatchSource.exactExample
-                                        ? 'Trùng ví dụ'
-                                        : 'Có thể là mẫu này',
+                                        ? 'Trùng câu mẫu'
+                                        : 'Khớp mẫu ngữ pháp',
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelSmall
@@ -499,7 +474,7 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
-                                'Đoạn khớp trong câu: 「${validatedSpan.text}」',
+                                'Trong câu: 「${validatedSpan.text}」',
                                 style: Theme.of(context).textTheme.labelMedium
                                     ?.copyWith(
                                       fontWeight: FontWeight.w700,
@@ -519,7 +494,7 @@ class _SentenceResultScreenState extends ConsumerState<SentenceResultScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'CÔNG THỨC MẪU',
+                                  'Cách ghép câu',
                                   style: Theme.of(context).textTheme.labelSmall
                                       ?.copyWith(
                                         color: colors.secondary,

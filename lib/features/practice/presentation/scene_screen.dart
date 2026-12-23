@@ -444,6 +444,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
                         'Bạn xin phép đúng rồi! Chỉ có đèn flash là không được dùng thôi.',
                         tone: CoachTone.finish,
                       ),
+                      const SizedBox(height: 10),
                       reply(
                         'すみません、フラッシュは使えません。',
                         'Xin lỗi, ở đây không được dùng đèn flash.',
@@ -451,10 +452,12 @@ class _SceneState extends ConsumerState<SceneScreen> {
                       ),
                       const SizedBox(height: 16),
                       Text(checkpoint!.summary(hint: hint, retried: retried)),
-                      if (checkpoint!.repaired || retried)
+                      if (checkpoint!.repaired || retried) ...[
+                        const SizedBox(height: 8),
                         const Text(
                           '〜てください nhờ người khác làm. 〜てもいいですか xin phép tự làm.',
                         ),
+                      ],
                     ],
                     const SizedBox(height: 24),
                     if (widget.review != null)
@@ -480,6 +483,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
                       'Đúng rồi! Mình thử hỏi thêm một câu nhé.',
                       tone: CoachTone.correct,
                     ),
+                    const SizedBox(height: 10),
                     reply('はい、どうぞ。', 'Được, bạn cứ chụp.'),
                     const SizedBox(height: 18),
                     Text(checkpoint!.contextLine),
@@ -499,6 +503,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
                           context,
                         ).textTheme.headlineMedium?.copyWith(letterSpacing: 4),
                       ),
+                      const SizedBox(height: 6),
                       const Text(
                         'Đang chờ Web nhận bài…',
                         textAlign: TextAlign.center,
@@ -510,14 +515,18 @@ class _SceneState extends ConsumerState<SceneScreen> {
                       stay,
                       icon: Icons.smartphone_outlined,
                     ),
-                    if (!busy && selectedSample != null && code == null)
+                    if (!busy && selectedSample != null && code == null) ...[
+                      const SizedBox(height: 8),
                       comparePhoto(),
-                    if (transfer && code == null)
+                    ],
+                    if (transfer && code == null) ...[
+                      const SizedBox(height: 4),
                       TextButton.icon(
                         onPressed: busy ? null : publish,
                         icon: const Icon(Icons.laptop_outlined),
                         label: const Text('Học tiếp trên Web'),
                       ),
+                    ],
                   ] else ...[
                     if (!keyboard && photo && !wrong) ...[
                       reply('何かご質問はありますか。', 'Bạn có câu hỏi nào không?'),
@@ -673,6 +682,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
                             : () => submit('${parts.join()}。'),
                         child: Text(wrong ? 'Thử lại' : 'Gửi câu'),
                       ),
+                      const SizedBox(height: 8),
                       TextButton.icon(
                         onPressed: busy
                             ? null
@@ -711,6 +721,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
                         () => submit(field.text),
                         icon: Icons.arrow_forward_rounded,
                       ),
+                      const SizedBox(height: 8),
                       if (!photo)
                         TextButton.icon(
                           onPressed: busy ? null : () => useHelp(tiles: true),
@@ -719,7 +730,7 @@ class _SceneState extends ConsumerState<SceneScreen> {
                         ),
                       if (showSample)
                         Padding(
-                          padding: const EdgeInsets.only(top: 14),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           child: japanese(turn.sample),
                         )
                       else
@@ -754,11 +765,15 @@ class _SceneState extends ConsumerState<SceneScreen> {
                   ],
                   if (error != null &&
                       (!input || tiles || ready || done || received))
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        error!,
-                        style: TextStyle(color: colors.error),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          error!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: colors.error),
+                        ),
                       ),
                     ),
                 ],
