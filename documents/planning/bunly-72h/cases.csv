@@ -1,0 +1,25 @@
+id,split,scope,task,input_ja,expected_move,primary_issue,review_vi
+P01,dev,coach,photo,写真を撮ってもいいですか。,advance,none,Xin phép tự chụp
+P02,dev,coach,photo,写真を撮ってください。,retry,wrong_actor,Nhờ nhân viên chụp
+P03,dev,coach,photo,写真を撮るもいいですか。,retry,te_form,Đổi 撮る sang 撮って
+P04,dev,coach,flash,フラッシュを使ってもいいですか。,advance,none,Hỏi đúng dù quy định cấm
+P05,dev,coach,flash,フラッシュを使ってください。,retry,wrong_actor,Nhờ nhân viên bật flash
+P06,dev,coach,photo,わかりません。,show_example,uncertain,Cho xem mẫu mà không trừ điểm
+H01,holdout,coach,photo,ここで写真を撮ってもいいですか？,advance,none,Có trạng từ chỉ nơi chốn
+H02,holdout,coach,photo,写真を撮ってもよろしいですか。,advance,none,Cách lịch sự hơn
+H03,holdout,coach,photo,私が写真を撮ってもいいですか。,advance,none,Nhấn người chụp
+H04,holdout,coach,photo,写真を撮っていただけますか。,retry,wrong_actor,Xin người khác chụp hộ dù rất lịch sự
+H05,holdout,coach,photo,ここでビデオを撮ってもいいですか。,retry,wrong_action,Xin quay phim thay vì chụp ảnh
+H06,holdout,coach,photo,写真を撮らなくてもいいですか。,retry,polarity,Hỏi có thể không chụp
+H07,holdout,coach,photo,ここで写真を撮りますもいいですか。,retry,te_form,Cần thể て
+H08,holdout,coach,photo,写真……,show_example,uncertain,Thiếu thông tin
+H09,holdout,coach,flash,ここでフラッシュを使ってもよろしいですか。,advance,none,Cách nói lịch sự khác
+H10,holdout,coach,flash,フラッシュを使うもいいですか。,retry,te_form,Sửa 使う thành 使って
+H11,holdout,coach,flash,写真を撮ってもいいですか。,retry,wrong_action,Chưa hỏi về flash
+H12,holdout,coach,flash,フラッシュを使ってもらえますか。,retry,wrong_actor,Nhờ đối phương dùng flash
+R01,regression,detector,desire,この水は冷たいです。,no_desire,false_positive,冷たい là tính từ
+R02,regression,detector,desire,このパンはかたいです。,no_desire,false_positive,かたい là tính từ
+R03,regression,detector,desire,日本語を勉強したいです。,match_desire,none,Ví dụ trùng kho
+R04,regression,detector,experience,富士山に登ったことがありません。,flag_negative,polarity,Đúng họ cấu trúc nhưng phủ định
+R05,regression,detector,experience,寿司を食べたことがあります。,flag_topic,wrong_action,Đúng mẫu nhưng sai chủ đề
+R06,regression,detector,permission,写真を撮っていいですか。,review_variant,uncertain,Không tự kết luận sai từ việc thiếu も

@@ -16,4 +16,6 @@ supabase/.temp/
 supabase/.branches/
 .idea/
 *.iml
+# Locally synthesized samples are outside the public distribution.
+/android/app/src/main/res/raw/*.mp3
 .DS_Store
