@@ -20,6 +20,11 @@ gradle.beforeProject { project ->
                 }
                 project.sync {
                     from(new File(project.projectDir, 'src/main/assets'))
+                    if (project.findProperty('bunlyWorld')?.toBoolean()) {
+                        from(new File(project.rootDir.parentFile, 'build/world/assets')) {
+                            include 'world/**'
+                        }
+                    }
                     from(new File(project.rootDir.parentFile, 'build/tutor/models')) {
                         include 'vosk-model-small-ja-0.22/**'
                     }

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harumachi · Bản đồ đi bộ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e4eddf;color:#153e32;font:16px system-ui}main{max-width:540px;margin:auto;padding:24px 12px}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font:600 32px Georgia;margin:4px 0}small{letter-spacing:2px;font-weight:700;color:#4c725d}
+svg{width:100%;display:block;touch-action:manipulation}path{stroke-linecap:round;stroke-linejoin:round;fill:none}
+g[role]{cursor:pointer}text{font:600 13px system-ui;pointer-events:none}
+footer{background:#fffdf4;padding:16px;border-radius:20px}p{margin:4px 0;font-size:14px}button{background:#155941;color:white;border:0;border-radius:24px;min-height:46px;padding:12px 18px;font-weight:bold;cursor:pointer}button:disabled{opacity:.45}
+</style>
+<main>
+<header><div><small>BUNLY　/　春町</small><h1>Harumachi</h1></div><span>↑ Bắc</span></header>
+<p>Chọn nơi bạn muốn ghé để xem đường đi.</p>
+<svg viewBox="-182 -4 364 310" aria-label="Sơ đồ đi bộ">
+<g id="roads"></g><path id="path" stroke="#e58037" stroke-width="6"/>
+<g id="labels"></g>
+<circle id="you" fill="#186949" stroke="#fff" stroke-width="3" r="8"/>
+</svg>
+<footer><div aria-live="polite"><strong id="title"></strong><p id="details"></p></div><button id="go">Đi bộ</button></footer>
+</main>
+<script type="module">
+import {anchors,places,streets,route} from './src/harumachi.mjs';
+const byId=id=>document.getElementById(id);
+const xy=id=>[anchors[id].x*10,anchors[id].z*11+16];
+const line=ids=>'M'+ids.map(xy).join(' L');
+let origin='ramen',dest='station',journey,frame;
+const marker=byId('you'),path=byId('path'),go=byId('go');
+for(const [a,b] of streets)byId('roads').insertAdjacentHTML('beforeend','<path stroke="#fffaf0" stroke-width="14" d="'+line([a,b])+'"/>');
+for(const [id,p] of Object.entries(places)){
+  const [x,y]=xy(id);
+  const node=document.createElementNS('http://www.w3.org/2000/svg','g');
+  node.setAttribute('transform','translate('+x+','+(y-29)+')');
+  node.setAttribute('role','button');node.setAttribute('tabindex','0');node.setAttribute('aria-label',p.title);
+  node.innerHTML='<rect x="-54" y="-17" width="108" height="36" rx="12"/><text text-anchor="middle" y="5">'+p.title+'</text>';
+  node.onclick=()=>{if(!frame){dest=id;draw()}};
+  node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();node.onclick()}};
+  node.id=id;byId('labels').append(node);
+}
+function place(point){marker.setAttribute('cx',point.x);marker.setAttribute('cy',point.y)}
+function draw(){
+  journey=route(origin,dest);
+  path.setAttribute('d',line(journey.path));
+  const [x,y]=xy(origin);
+  place({x,y});
+  for(const id of Object.keys(places)){
+    byId(id).firstChild.setAttribute('fill',id===dest?'#155941':'#fffdf4');
+    byId(id).lastChild.setAttribute('fill',id===dest?'white':'#19372d');
+  }
+  byId('title').textContent=places[dest].jp+' · '+places[dest].title;
+  byId('details').textContent=(origin===dest?'Bạn đang ở đây':journey.metres+' m')+' · '+places[dest].residents.join(', ');
+  go.disabled=origin===dest;go.textContent='Đi bộ';
+}
+go.onclick=()=>{
+  if(frame){cancelAnimationFrame(frame);frame=0;draw();return}
+  const start=performance.now(),length=path.getTotalLength();
+  go.textContent='Hủy';
+  function step(t){
+    const progress=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,(t-start)/(journey.metres*120));
+    place(path.getPointAtLength(progress*length));
+    if(progress<1)frame=requestAnimationFrame(step);
+    else{origin=dest;frame=0;draw()}
+  }
+  frame=requestAnimationFrame(step);
+};
+draw();
+</script>
+</html>

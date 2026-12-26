@@ -1,6 +1,6 @@
 # Requires the pinned, already-cached Flutter, JDK 17 and Android toolchain.
 [CmdletBinding()]
-param([switch]$ResolveAndroidDependencies, [switch]$PublicPreview)
+param([switch]$ResolveAndroidDependencies, [switch]$PublicPreview, [switch]$World, [switch]$WorldCheck)
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
@@ -25,6 +25,15 @@ try {
     [IO.File]::WriteAllText("$java/GeneratedPluginRegistrant.java", $release)
     $version = (Select-String -Path 'pubspec.yaml' -Pattern '^version: (.+)\+(\d+)$').Matches[0].Groups
     $options = @('APP_MODE=demo','BUNLY_TUTOR_PREVIEW=true')
+    if ($WorldCheck) {
+        if (!$World) { throw 'WorldCheck requires World' }
+        $options += 'BUNLY_WORLD_CHECK=true'
+    }
+    if ($World) {
+        npm.cmd run world:build
+        if ($LASTEXITCODE) { throw 'World build failed' }
+        $options += 'BUNLY_WORLD_PREVIEW=true'
+    }
     if ($PublicPreview) {
         if (!(Test-Path 'build/tutor/models/vosk-model-small-ja-0.22/am/final.mdl')) {
             throw "Run scripts/prepare-tutor-voice.ps1 first"
@@ -41,7 +50,7 @@ try {
     if (!$ResolveAndroidDependencies) { $resolution += '--offline' }
     ./gradlew.bat @resolution --console=plain --no-daemon "-Dorg.gradle.java.home=$jdk" `
         '-Pandroid.builder.sdkDownload=false' '--max-workers=2' :app:assembleRelease `
-        "-PbunlyPublic=$($PublicPreview.IsPresent)" "-PbunlyVersion=$($version[1].Value)" "-PbunlyCode=$($version[2].Value)" `
+        "-PbunlyWorld=$($World.IsPresent)" "-PbunlyPublic=$($PublicPreview.IsPresent)" "-PbunlyVersion=$($version[1].Value)" "-PbunlyCode=$($version[2].Value)" `
         "-Pdart-defines=$defines" '-Ptarget=lib/main.dart' '-Pbuild-mode=release' `
         '-Ptarget-platform=android-arm' '-Pkotlin.incremental=false' `
         --init-script '../scripts/a01-flutter-inputs.gradle' --init-script '../scripts/museum-a11.gradle'

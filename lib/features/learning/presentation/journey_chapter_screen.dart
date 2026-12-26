@@ -102,7 +102,8 @@ class JourneyChapterScreen extends ConsumerWidget {
                               ? CoachTone.finish
                               : CoachTone.prompt,
                         ),
-                        if (!chapter.done)
+                        const SizedBox(height: 6),
+                        if (!chapter.done) ...[
                           FilledButton(
                             key: const ValueKey('chapter-continue'),
                             onPressed: () =>
@@ -112,6 +113,8 @@ class JourneyChapterScreen extends ConsumerWidget {
                               textAlign: TextAlign.center,
                             ),
                           ),
+                          const SizedBox(height: 10),
+                        ],
                         if (count > 0)
                           OutlinedButton.icon(
                             key: const ValueKey('chapter-practice'),
@@ -122,7 +125,7 @@ class JourneyChapterScreen extends ConsumerWidget {
                               textAlign: TextAlign.center,
                             ),
                           ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 12),
                         for (final (i, lesson) in chapter.lessons.indexed)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8),
@@ -200,6 +203,7 @@ class JourneyChapterScreen extends ConsumerWidget {
                                             const SizedBox(height: 6),
                                             Wrap(
                                               spacing: 6,
+                                              runSpacing: 6,
                                               crossAxisAlignment:
                                                   WrapCrossAlignment.center,
                                               children: [
@@ -262,11 +266,13 @@ class JourneyChapterScreen extends ConsumerWidget {
                           'Mỗi bài được tính một lần khi bạn hoàn thành phần gia sư, tự trả lời đúng từng câu luyện hoặc chọn “Đã nắm”.',
                           style: text.bodySmall,
                         ),
-                        if (chapter.done)
+                        if (chapter.done) ...[
+                          const SizedBox(height: 14),
                           FilledButton(
                             onPressed: () => Navigator.pop(context),
                             child: const Text('Về bản đồ'),
                           ),
+                        ],
                       ],
                     ),
                   ),

@@ -21,6 +21,7 @@ class LearningHeading extends StatelessWidget {
       child: Wrap(
         runAlignment: WrapAlignment.center,
         spacing: 12,
+        runSpacing: 6,
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [

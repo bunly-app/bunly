@@ -54,5 +54,8 @@ enabled = true
 [functions.analyze-grammar]
 verify_jwt = true
 
+[functions.ai-coach]
+verify_jwt = true
+
 [analytics]
 enabled = false

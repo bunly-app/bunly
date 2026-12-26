@@ -14,4 +14,4 @@
 - New cloud setup or local CLI work does not authorize deploying migrations to a hosted project. Keep reset commands local; require an explicit target for hosted changes.
 - Run format, analyze and relevant Flutter tests. For SQL changes, also run local migrations, database lint and RLS tests when Docker is available; record checks that could not run.
 - Update the M2 report with evidence from the actual commit. Preserve unfinished and unverified statuses.
-- This branch's commits must use the user's existing Git identity: `Vcoch27 <hoangtungmy123@gmail.com>`. Do not rewrite existing commits or add a Codex co-author.
+- Use the current contributor's own Git identity for new work. Never force a shared name or email. Preserve the original author when applying another contributor's commits. Do not rewrite existing commits or add a Codex co-author.

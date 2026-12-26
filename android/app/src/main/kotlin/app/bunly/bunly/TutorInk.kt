@@ -13,19 +13,55 @@ class TutorInk : MethodChannel.MethodCallHandler {
     }
     private var reader: DigitalInkRecognizer? = null
     private val manager by lazy { RemoteModelManager.getInstance() }
+    private var downloading = false
+    private val downloadWaiters = mutableListOf<MethodChannel.Result>()
+    @Volatile private var destroyed = false
 
     fun close() {
         reader?.close()
         reader = null
     }
 
+    fun destroy() {
+        destroyed = true
+        downloadWaiters.clear()
+        close()
+    }
+
+    private fun finishDownload(success: Boolean) {
+        downloading = false
+        val waiters = downloadWaiters.toList()
+        downloadWaiters.clear()
+        if (!destroyed) {
+            waiters.forEach { it.success(success) }
+        }
+    }
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
                 "ready" -> manager.isModelDownloaded(model)
-                    .addOnCompleteListener { result.success(it.isSuccessful && it.result == true) }
-                "download" -> manager.download(model, DownloadConditions.Builder().build())
-                    .addOnCompleteListener { result.success(it.isSuccessful) }
+                    .addOnCompleteListener {
+                        if (!destroyed) result.success(it.isSuccessful && it.result == true)
+                    }
+                "download" -> {
+                    downloadWaiters.add(result)
+                    if (downloading) return
+                    downloading = true
+                    manager.isModelDownloaded(model).addOnCompleteListener { check ->
+                        if (destroyed) {
+                            downloading = false
+                            downloadWaiters.clear()
+                            return@addOnCompleteListener
+                        }
+                        if (check.isSuccessful && check.result == true) {
+                            finishDownload(true)
+                        } else {
+                            manager.download(model, DownloadConditions.Builder().build())
+                                .addOnCompleteListener { finishDownload(it.isSuccessful) }
+                        }
+                    }
+                }
                 "read" -> {
                     val ink = Ink.builder()
                     val lines = requireNotNull(call.argument<List<*>>("strokes"))

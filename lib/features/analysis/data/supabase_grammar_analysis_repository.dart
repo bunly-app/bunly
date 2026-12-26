@@ -193,7 +193,38 @@ class SupabaseGrammarAnalysisRepository implements GrammarAnalysisRepository {
             text: spanText,
           );
         }
-        matches.add(GrammarAnalysisMatch(grammarId: grammarId, span: span));
+        final rawContextNote = entry['context_note_vi'];
+        final contextNoteVi =
+            rawContextNote is String && rawContextNote.trim().isNotEmpty
+            ? rawContextNote.trim()
+            : null;
+        final rawTranslation = entry['translation_vi'];
+        final translationVi =
+            rawTranslation is String && rawTranslation.trim().isNotEmpty
+            ? rawTranslation.trim()
+            : null;
+        matches.add(
+          GrammarAnalysisMatch(
+            grammarId: grammarId,
+            span: span,
+            contextNoteVi: contextNoteVi,
+            translationVi: translationVi,
+          ),
+        );
+      }
+
+      final topTranslation = map['translation_vi'];
+      String? resolvedTranslation =
+          topTranslation is String && topTranslation.trim().isNotEmpty
+          ? topTranslation.trim()
+          : null;
+      if (resolvedTranslation == null) {
+        for (final match in matches) {
+          if (match.translationVi != null) {
+            resolvedTranslation = match.translationVi;
+            break;
+          }
+        }
       }
 
       return GrammarAnalysisResult(
@@ -202,6 +233,7 @@ class SupabaseGrammarAnalysisRepository implements GrammarAnalysisRepository {
         matches: matches,
         remainingQuota: remainingQuota,
         isLiveAi: true,
+        translationVi: resolvedTranslation,
       );
     } on AnalysisException {
       rethrow;

@@ -4,6 +4,7 @@ part of 'tutor_units.dart';
 // Expand only the authored answer. A different kanji with the same reading
 // in the learner's input must not be accepted as the expected word.
 const _readings = {
+  'パソコン': 'ぱそこん',
   '目覚まし時計': 'めざましどけい',
   '日本料理': 'にほんりょうり',
   '携帯電話': 'けいたいでんわ',

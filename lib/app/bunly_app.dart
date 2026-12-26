@@ -10,11 +10,28 @@ import 'bunly_brand.dart';
 import 'bunly_theme.dart';
 import 'providers.dart';
 
-class BunlyApp extends ConsumerWidget {
+class BunlyApp extends ConsumerStatefulWidget {
   const BunlyApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BunlyApp> createState() => _BunlyAppState();
+}
+
+class _BunlyAppState extends ConsumerState<BunlyApp> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(
+          ref.read(japanesePacksControllerProvider.notifier).ensureAll(),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(userProvider);
     final recovering = ref.watch(passwordRecoveryProvider).valueOrNull ?? false;
     final themeMode = ref.watch(themeModeProvider);
@@ -26,6 +43,13 @@ class BunlyApp extends ConsumerWidget {
       ),
       title: 'Bunly',
       debugShowCheckedModeBanner: false,
+      builder: const bool.fromEnvironment('BUNLY_WORLD_CHECK')
+          ? (context, child) => Banner(
+              message: 'TEST',
+              location: BannerLocation.topEnd,
+              child: child,
+            )
+          : null,
       theme: bunlyTheme(Brightness.light),
       darkTheme: bunlyTheme(Brightness.dark),
       themeMode: themeMode,

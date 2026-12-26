@@ -5,6 +5,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/bunly_theme.dart';
 import '../../../app/providers.dart';
+import '../../analysis/domain/ai_coach.dart';
+import '../../analysis/domain/grammar_analysis.dart';
 import '../../auth/domain/auth_repository.dart';
 import '../../grammar/domain/grammar_point.dart';
 import '../../grammar/presentation/grammar_detail_screen.dart';
@@ -235,217 +237,224 @@ class _PracticeSetupScreenState extends ConsumerState<PracticeSetupScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Chọn phiên luyện tập')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: LearningPage(
-            storageKey: 'practice-setup-curated',
-            children: [
-              Text(
-                'Nguồn câu hỏi',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  for (final item in [
-                    (PracticeSessionSource.custom, 'Theo cấp độ'),
-                    if (byGrammarAll.isNotEmpty)
-                      (PracticeSessionSource.byGrammar, 'Theo mẫu'),
-                    if (dueQuestionsAll.isNotEmpty)
-                      (
-                        PracticeSessionSource.dueSrs,
-                        'Đến hạn ôn (${dueQuestionsAll.length})',
-                      ),
-                    if (weakQuestionsAll.isNotEmpty)
-                      (
-                        PracticeSessionSource.weakMistakes,
-                        'Từng làm sai (${weakQuestionsAll.length})',
-                      ),
-                  ])
-                    ChoiceChip(
-                      label: Text(item.$2),
-                      selected: activeSource == item.$1,
-                      onSelected: (_) =>
-                          setState(() => _selectedSource = item.$1),
-                    ),
-                ],
-              ),
-              if (activeSource == PracticeSessionSource.byGrammar &&
-                  grammarIdsInBank.length == 1)
-                Text(catalogById[activeGrammarId]?.pattern ?? 'Mẫu đã chọn'),
-              if (activeSource == PracticeSessionSource.byGrammar &&
-                  grammarIdsInBank.length > 1) ...[
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  key: ValueKey(activeGrammarId),
-                  initialValue: activeGrammarId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Chọn mẫu ngữ pháp',
-                    prefixIcon: Icon(Icons.menu_book_outlined),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: LearningPage(
+              storageKey: 'practice-setup-curated',
+              children: [
+                Text(
+                  'Nguồn câu hỏi',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                  items: [
-                    for (final gId in grammarIdsInBank)
-                      DropdownMenuItem<String>(
-                        value: gId,
-                        child: Text(
-                          catalogById[gId] != null
-                              ? '${catalogById[gId]!.level} · ${catalogById[gId]!.pattern}'
-                              : 'Mẫu chưa tải',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final item in [
+                      (PracticeSessionSource.custom, 'Theo cấp độ'),
+                      if (byGrammarAll.isNotEmpty)
+                        (PracticeSessionSource.byGrammar, 'Theo mẫu'),
+                      if (dueQuestionsAll.isNotEmpty)
+                        (
+                          PracticeSessionSource.dueSrs,
+                          'Đến hạn ôn (${dueQuestionsAll.length})',
                         ),
+                      if (weakQuestionsAll.isNotEmpty)
+                        (
+                          PracticeSessionSource.weakMistakes,
+                          'Từng làm sai (${weakQuestionsAll.length})',
+                        ),
+                    ])
+                      ChoiceChip(
+                        label: Text(item.$2),
+                        selected: activeSource == item.$1,
+                        onSelected: (_) =>
+                            setState(() => _selectedSource = item.$1),
                       ),
                   ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => _selectedGrammarId = value);
-                    }
-                  },
                 ),
-              ],
-              if (activeSource == PracticeSessionSource.custom) ...[
+                if (activeSource == PracticeSessionSource.byGrammar &&
+                    grammarIdsInBank.length == 1) ...[
+                  const SizedBox(height: 10),
+                  Text(catalogById[activeGrammarId]?.pattern ?? 'Mẫu đã chọn'),
+                ],
+                if (activeSource == PracticeSessionSource.byGrammar &&
+                    grammarIdsInBank.length > 1) ...[
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(activeGrammarId),
+                    initialValue: activeGrammarId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Chọn mẫu ngữ pháp',
+                      prefixIcon: Icon(Icons.menu_book_outlined),
+                    ),
+                    items: [
+                      for (final gId in grammarIdsInBank)
+                        DropdownMenuItem<String>(
+                          value: gId,
+                          child: Text(
+                            catalogById[gId] != null
+                                ? '${catalogById[gId]!.level} · ${catalogById[gId]!.pattern}'
+                                : 'Mẫu chưa tải',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _selectedGrammarId = value);
+                      }
+                    },
+                  ),
+                ],
+                if (activeSource == PracticeSessionSource.custom) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final lvl in <String?>[null, 'N5', 'N4'])
+                        ChoiceChip(
+                          label: Text(lvl ?? 'Tất cả cấp độ'),
+                          selected: _levelFilter == lvl,
+                          onSelected: (_) => setState(() {
+                            _levelChosen = true;
+                            _levelFilter = lvl;
+                          }),
+                        ),
+                    ],
+                  ),
+                ],
+                const Divider(height: 32),
+                Text(
+                  'Dạng bài',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: curatedTypes.contains(PracticeBankType.mcq),
+                  title: Text(
+                    'Trắc nghiệm ($mcqCount câu)',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  onChanged: (value) => setState(() {
+                    if (value == true) {
+                      curatedTypes.add(PracticeBankType.mcq);
+                    } else {
+                      curatedTypes.remove(PracticeBankType.mcq);
+                    }
+                  }),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: curatedTypes.contains(PracticeBankType.cloze),
+                  title: Text(
+                    'Điền khuyết ($clozeCount câu)',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  onChanged: (value) => setState(() {
+                    if (value == true) {
+                      curatedTypes.add(PracticeBankType.cloze);
+                    } else {
+                      curatedTypes.remove(PracticeBankType.cloze);
+                    }
+                  }),
+                ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    for (final lvl in <String?>[null, 'N5', 'N4'])
+                    Text(
+                      'Tối đa',
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    for (final size in [5, 10, 20])
                       ChoiceChip(
-                        label: Text(lvl ?? 'Tất cả cấp độ'),
-                        selected: _levelFilter == lvl,
-                        onSelected: (_) => setState(() {
-                          _levelChosen = true;
-                          _levelFilter = lvl;
-                        }),
+                        label: Text('$size câu'),
+                        selected: _maxQuestions == size,
+                        onSelected: (_) => setState(() => _maxQuestions = size),
                       ),
                   ],
                 ),
-              ],
-              const Divider(height: 32),
-              Text(
-                'Dạng bài',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: curatedTypes.contains(PracticeBankType.mcq),
-                title: Text(
-                  'Trắc nghiệm ($mcqCount câu)',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                onChanged: (value) => setState(() {
-                  if (value == true) {
-                    curatedTypes.add(PracticeBankType.mcq);
-                  } else {
-                    curatedTypes.remove(PracticeBankType.mcq);
-                  }
-                }),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: curatedTypes.contains(PracticeBankType.cloze),
-                title: Text(
-                  'Điền khuyết ($clozeCount câu)',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                onChanged: (value) => setState(() {
-                  if (value == true) {
-                    curatedTypes.add(PracticeBankType.cloze);
-                  } else {
-                    curatedTypes.remove(PracticeBankType.cloze);
-                  }
-                }),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    'Tối đa',
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  for (final size in [5, 10, 20])
-                    ChoiceChip(
-                      label: Text('$size câu'),
-                      selected: _maxQuestions == size,
-                      onSelected: (_) => setState(() => _maxQuestions = size),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                key: const ValueKey('start-curated-practice'),
-                onPressed: sessionQuestions.isEmpty
-                    ? null
-                    : () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => CuratedPracticeSessionScreen(
-                            questions: sessionQuestions,
-                            pool: bank,
-                            catalogById: catalogById,
-                            source: activeSource,
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  key: const ValueKey('start-curated-practice'),
+                  onPressed: sessionQuestions.isEmpty
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CuratedPracticeSessionScreen(
+                              questions: sessionQuestions,
+                              pool: bank,
+                              catalogById: catalogById,
+                              source: activeSource,
+                            ),
                           ),
                         ),
-                      ),
-                icon: const Icon(Icons.play_arrow),
-                label: Text(
-                  sessionQuestions.isEmpty
-                      ? 'Không có câu phù hợp bộ lọc'
-                      : 'Bắt đầu luyện tập (${sessionQuestions.length} câu)',
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                configConnected
-                    ? 'Lưu trên máy và đồng bộ khi có mạng.'
-                    : 'Kết quả lưu trên máy.',
-                textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-              ),
-              const Divider(height: 32),
-              const DialogueEntry(),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.translate_rounded, color: colors.primary),
-                title: const Text('Dịch Việt → Nhật'),
-                subtitle: const Text('Tự so sánh với câu mẫu'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const WritingPracticeScreen(),
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(
+                    sessionQuestions.isEmpty
+                        ? 'Không có câu phù hợp bộ lọc'
+                        : 'Bắt đầu luyện tập (${sessionQuestions.length} câu)',
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              if (ref.watch(localSpeechAvailableProvider))
-                _PracticeModeTile(
-                  icon: Icons.mic_none,
-                  title: 'Nói một câu',
-                  subtitle: 'Nói rồi kiểm tra câu vừa nhận',
-                  badgeText: 'Tiếng Nhật',
-                  colors: colors,
+                const SizedBox(height: 8),
+                Text(
+                  configConnected
+                      ? 'Lưu trên máy và đồng bộ khi có mạng.'
+                      : 'Kết quả lưu trên máy.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const Divider(height: 32),
+                const DialogueEntry(),
+                const SizedBox(height: 4),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.translate_rounded, color: colors.primary),
+                  title: const Text('Dịch Việt → Nhật'),
+                  subtitle: const Text('Tự so sánh với câu mẫu'),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const WritingPracticeScreen(voice: true),
+                      builder: (_) => const WritingPracticeScreen(),
                     ),
                   ),
                 ),
-            ],
+                const SizedBox(height: 8),
+                if (ref.watch(localSpeechAvailableProvider))
+                  _PracticeModeTile(
+                    icon: Icons.mic_none,
+                    title: 'Nói một câu',
+                    subtitle: 'Nói rồi kiểm tra câu vừa nhận',
+                    badgeText: 'Tiếng Nhật',
+                    colors: colors,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            const WritingPracticeScreen(voice: true),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -463,403 +472,415 @@ class _PracticeSetupScreenState extends ConsumerState<PracticeSetupScreen> {
   }) {
     return Scaffold(
       appBar: AppBar(title: const Text('Chọn phiên luyện tập')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: LearningPage(
-            storageKey: 'practice-setup',
-            children: [
-              if (configConnected) ...[
-                LearningSection(
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.cloud_download_outlined,
-                          color: colors.primary,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isBankLoading
-                                    ? 'Đang tải ngân hàng câu hỏi…'
-                                    : 'Chưa có câu luyện tập đã xuất bản trên máy',
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Bảng câu hỏi biên tập chuẩn hiện đang trống trên máy (chưa đồng bộ hoặc máy chủ chưa xuất bản câu hỏi đã duyệt). Bạn có thể thử đồng bộ lại hoặc dùng 2 câu mẫu ngoại tuyến bên dưới.',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: colors.onSurfaceVariant),
-                              ),
-                              if (_syncError != null) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  _syncError!,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: colors.error),
-                                ),
-                              ],
-                              const SizedBox(height: 8),
-                              OutlinedButton.icon(
-                                onPressed: _syncingBank
-                                    ? null
-                                    : _syncQuestionBank,
-                                icon: _syncingBank
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.sync, size: 18),
-                                label: Text(
-                                  _syncingBank
-                                      ? 'Đang đồng bộ…'
-                                      : 'Kiểm tra kho câu hỏi từ máy chủ',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-              ],
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: tones.subtleBorder.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: tones.primaryFixed,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.psychology_outlined,
-                        color: tones.onPrimaryFixed,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: LearningPage(
+              storageKey: 'practice-setup',
+              children: [
+                if (configConnected) ...[
+                  LearningSection(
+                    children: [
+                      Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                'Phiên luyện tập cục bộ',
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
+                          Icon(
+                            Icons.cloud_download_outlined,
+                            color: colors.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isBankLoading
+                                      ? 'Đang tải ngân hàng câu hỏi…'
+                                      : 'Chưa có câu luyện tập đã xuất bản trên máy',
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
                                 ),
-                                decoration: BoxDecoration(
-                                  color: colors.secondaryContainer,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  'Mục tiêu ngày',
-                                  style: Theme.of(context).textTheme.labelSmall
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Bảng câu hỏi biên tập chuẩn hiện đang trống trên máy (chưa đồng bộ hoặc máy chủ chưa xuất bản câu hỏi đã duyệt). Bạn có thể thử đồng bộ lại hoặc dùng 2 câu mẫu ngoại tuyến bên dưới.',
+                                  style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(
-                                        color: colors.onSecondaryContainer,
-                                        fontWeight: FontWeight.w700,
+                                        color: colors.onSurfaceVariant,
                                       ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Bộ câu luyện tập sẵn có trên máy để thử thao tác. Không cộng vào tiến độ hoặc lịch ôn.',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
+                                if (_syncError != null) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    _syncError!,
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: colors.error),
+                                  ),
+                                ],
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  onPressed: _syncingBank
+                                      ? null
+                                      : _syncQuestionBank,
+                                  icon: _syncingBank
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.sync, size: 18),
+                                  label: Text(
+                                    _syncingBank
+                                        ? 'Đang đồng bộ…'
+                                        : 'Kiểm tra kho câu hỏi từ máy chủ',
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'Đặt câu',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 10),
-              LearningSection(
-                children: [
-                  const DialogueEntry(),
-                  _PracticeModeTile(
-                    icon: Icons.translate,
-                    title: 'Dịch Việt → Nhật',
-                    subtitle: 'Viết và đối chiếu câu tham khảo',
-                    badgeText: 'Chưa kết nối AI',
-                    colors: colors,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const WritingPracticeScreen(),
-                      ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  if (ref.watch(localSpeechAvailableProvider))
-                    _PracticeModeTile(
-                      icon: Icons.mic_none,
-                      title: 'Nói một câu',
-                      subtitle: 'Nói rồi kiểm tra câu vừa nhận',
-                      badgeText: 'Tiếng Nhật',
-                      colors: colors,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              const WritingPracticeScreen(voice: true),
-                        ),
-                      ),
-                    ),
+                  const SizedBox(height: 16),
                 ],
-              ),
-              const SizedBox(height: 20),
-              PageHeading(
-                'Nguồn bài luyện',
-                targetPoint != null
-                    ? 'Mẫu đang chọn: ${targetPoint.pattern} (kho câu biên tập hiện chưa có câu cho mẫu này)'
-                    : 'Mẫu đang mở: 〜たことがある',
-              ),
-              LearningSection(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: colors.primary.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: colors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.check,
-                            size: 18,
-                            color: colors.onPrimary,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  Text(
-                                    'Hai câu mẫu trên thiết bị',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: colors.secondaryContainer,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Text(
-                                      'Offline',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            color: colors.onSecondaryContainer,
-                                          ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Trắc nghiệm và điền khuyết. Không cần AI.',
-                                style: TextStyle(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: tones.subtleBorder.withValues(alpha: 0.35),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  _LockedSourceRow(
-                    icon: Icons.schedule_outlined,
-                    title: 'Đến hạn ôn (SRS)',
-                    subtitle: dueCount > 0
-                        ? '$dueCount mẫu đến hạn nhưng kho hiện chưa có câu hỏi.'
-                        : 'Cần kho câu hỏi biên tập đã đồng bộ để mở lịch ôn.',
-                    colors: colors,
-                  ),
-                  const SizedBox(height: 8),
-                  _LockedSourceRow(
-                    icon: Icons.rule_folder_outlined,
-                    title: 'Điểm yếu từ Sổ lỗi',
-                    subtitle: 'Tổng hợp lỗi sai từ các câu đã lưu kết quả.',
-                    colors: colors,
-                  ),
-                  const SizedBox(height: 8),
-                  _LockedSourceRow(
-                    icon: Icons.tune_outlined,
-                    title: 'Tự chọn theo cấp độ',
-                    subtitle: 'Đang giới hạn ở bộ 2 câu luyện ngoại tuyến.',
-                    colors: colors,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'Dạng bài trong phiên',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
-              LearningSection(
-                children: [
-                  for (final kind in PracticeKind.values)
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      secondary: Container(
-                        width: 36,
-                        height: 36,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
                         decoration: BoxDecoration(
-                          color: colors.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(10),
+                          color: tones.primaryFixed,
+                          shape: BoxShape.circle,
                         ),
                         child: Icon(
-                          kind == PracticeKind.choice
-                              ? Icons.fact_check_outlined
-                              : Icons.edit_note_outlined,
-                          size: 18,
-                          color: colors.primary,
+                          Icons.psychology_outlined,
+                          color: tones.onPrimaryFixed,
                         ),
                       ),
-                      value: demoKinds.contains(kind),
-                      title: Text(
-                        kind == PracticeKind.choice
-                            ? 'Trắc nghiệm ngữ cảnh · 1 câu'
-                            : 'Điền khuyết · 1 câu',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: const Text('Sẵn sàng ngoại tuyến'),
-                      onChanged: (value) => setState(() {
-                        if (value == true) {
-                          demoKinds.add(kind);
-                        } else {
-                          demoKinds.remove(kind);
-                        }
-                      }),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              LearningSection(
-                padding: const EdgeInsets.all(14),
-                children: [
-                  Text(
-                    'THIẾT LẬP PHIÊN',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colors.secondary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Quy mô phiên học',
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  'Phiên luyện tập cục bộ',
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.secondaryContainer,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    'Mục tiêu ngày',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: colors.onSecondaryContainer,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                ),
+                              ],
                             ),
+                            const SizedBox(height: 4),
                             Text(
-                              'Mở tối đa ${demoKinds.length} câu luyện sẵn có trên máy',
+                              'Bộ câu luyện tập sẵn có trên máy để thử thao tác. Không cộng vào tiến độ hoặc lịch ôn.',
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(color: colors.onSurfaceVariant),
                             ),
                           ],
                         ),
                       ),
-                      _PracticeTag(
-                        label: '${demoKinds.length} câu',
-                        bg: colors.secondaryContainer,
-                        fg: colors.onSecondaryContainer,
-                      ),
                     ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: demoKinds.isEmpty
-                    ? null
-                    : () {
-                        final session = ref.read(startDemoPracticeProvider)(
-                          demoKinds,
-                        );
-                        Navigator.of(context).push(
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'Đặt câu',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                LearningSection(
+                  children: [
+                    const DialogueEntry(),
+                    const SizedBox(height: 8),
+                    _PracticeModeTile(
+                      icon: Icons.translate,
+                      title: 'Dịch Việt → Nhật',
+                      subtitle: 'Viết và đối chiếu câu tham khảo',
+                      badgeText: 'Chưa kết nối AI',
+                      colors: colors,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const WritingPracticeScreen(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (ref.watch(localSpeechAvailableProvider))
+                      _PracticeModeTile(
+                        icon: Icons.mic_none,
+                        title: 'Nói một câu',
+                        subtitle: 'Nói rồi kiểm tra câu vừa nhận',
+                        badgeText: 'Tiếng Nhật',
+                        colors: colors,
+                        onTap: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) =>
-                                PracticeSessionScreen(session: session),
+                                const WritingPracticeScreen(voice: true),
                           ),
-                        );
-                      },
-                icon: const Icon(Icons.play_arrow),
-                label: Text('Bắt đầu luyện tập (${demoKinds.length} câu)'),
-              ),
-            ],
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                PageHeading(
+                  'Nguồn bài luyện',
+                  targetPoint != null
+                      ? 'Mẫu đang chọn: ${targetPoint.pattern} (kho câu biên tập hiện chưa có câu cho mẫu này)'
+                      : 'Mẫu đang mở: 〜たことがある',
+                ),
+                LearningSection(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: colors.primary.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: colors.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.check,
+                              size: 18,
+                              color: colors.onPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      'Hai câu mẫu trên thiết bị',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colors.secondaryContainer,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        'Offline',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color:
+                                                  colors.onSecondaryContainer,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Trắc nghiệm và điền khuyết. Không cần AI.',
+                                  style: TextStyle(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _LockedSourceRow(
+                      icon: Icons.schedule_outlined,
+                      title: 'Đến hạn ôn (SRS)',
+                      subtitle: dueCount > 0
+                          ? '$dueCount mẫu đến hạn nhưng kho hiện chưa có câu hỏi.'
+                          : 'Cần kho câu hỏi biên tập đã đồng bộ để mở lịch ôn.',
+                      colors: colors,
+                    ),
+                    const SizedBox(height: 8),
+                    _LockedSourceRow(
+                      icon: Icons.rule_folder_outlined,
+                      title: 'Điểm yếu từ Sổ lỗi',
+                      subtitle: 'Tổng hợp lỗi sai từ các câu đã lưu kết quả.',
+                      colors: colors,
+                    ),
+                    const SizedBox(height: 8),
+                    _LockedSourceRow(
+                      icon: Icons.tune_outlined,
+                      title: 'Tự chọn theo cấp độ',
+                      subtitle: 'Đang giới hạn ở bộ 2 câu luyện ngoại tuyến.',
+                      colors: colors,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'Dạng bài trong phiên',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 12),
+                LearningSection(
+                  children: [
+                    for (final kind in PracticeKind.values)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            kind == PracticeKind.choice
+                                ? Icons.fact_check_outlined
+                                : Icons.edit_note_outlined,
+                            size: 18,
+                            color: colors.primary,
+                          ),
+                        ),
+                        value: demoKinds.contains(kind),
+                        title: Text(
+                          kind == PracticeKind.choice
+                              ? 'Trắc nghiệm ngữ cảnh · 1 câu'
+                              : 'Điền khuyết · 1 câu',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text('Sẵn sàng ngoại tuyến'),
+                        onChanged: (value) => setState(() {
+                          if (value == true) {
+                            demoKinds.add(kind);
+                          } else {
+                            demoKinds.remove(kind);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                LearningSection(
+                  padding: const EdgeInsets.all(14),
+                  children: [
+                    Text(
+                      'THIẾT LẬP PHIÊN',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.secondary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Quy mô phiên học',
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                'Mở tối đa ${demoKinds.length} câu luyện sẵn có trên máy',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: colors.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        _PracticeTag(
+                          label: '${demoKinds.length} câu',
+                          bg: colors.secondaryContainer,
+                          fg: colors.onSecondaryContainer,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: demoKinds.isEmpty
+                      ? null
+                      : () {
+                          final session = ref.read(startDemoPracticeProvider)(
+                            demoKinds,
+                          );
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  PracticeSessionScreen(session: session),
+                            ),
+                          );
+                        },
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text('Bắt đầu luyện tập (${demoKinds.length} câu)'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -918,6 +939,10 @@ class _CuratedPracticeSessionScreenState
   bool? _pendingAttemptSkip;
   String? _error;
 
+  final Map<String, PracticeMistakeExplanationResult> _mistakeExplanations = {};
+  bool _explainingMistake = false;
+  String? _mistakeExplainError;
+
   @override
   void initState() {
     super.initState();
@@ -939,7 +964,52 @@ class _CuratedPracticeSessionScreenState
     _pendingAttemptId = null;
     _pendingAttemptSkip = null;
     _error = null;
+    _explainingMistake = false;
+    _mistakeExplainError = null;
     _input.clear();
+  }
+
+  Future<void> _explainMistake(
+    CuratedPracticeQuestion question,
+    GrammarPoint? grammar,
+    String chosenAnswer,
+  ) async {
+    final useCase = ref.read(explainPracticeMistakeProvider);
+    if (useCase == null || _explainingMistake) return;
+    final cacheKey = '${question.id}|$chosenAnswer';
+    if (_mistakeExplanations.containsKey(cacheKey)) return;
+    setState(() {
+      _explainingMistake = true;
+      _mistakeExplainError = null;
+    });
+    try {
+      final result = await useCase(
+        requestId: _uuid.v4(),
+        pattern: grammar?.pattern ?? question.grammarId,
+        grammarId: question.grammarId,
+        meaningVi: grammar?.meaning ?? '',
+        formula: grammar?.formula ?? '',
+        prompt: question.prompt,
+        chosenAnswer: chosenAnswer,
+        correctAnswer: _expectedAnswer(question),
+        baseExplanationVi: question.explanationVi,
+      );
+      if (!mounted) return;
+      setState(() => _mistakeExplanations[cacheKey] = result);
+    } on AnalysisException catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _mistakeExplainError =
+            e.message ?? 'Chưa thể giải thích lỗi sai lúc này.',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(
+        () => _mistakeExplainError = 'Chưa thể kết nối trợ lý AI lúc này.',
+      );
+    } finally {
+      if (mounted) setState(() => _explainingMistake = false);
+    }
   }
 
   void _advance() {
@@ -1151,233 +1221,355 @@ class _CuratedPracticeSessionScreenState
               nextKey: const ValueKey('curated-next-btn'),
             )
           : null,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            key: ValueKey((_index, showingFeedback)),
-            padding: const EdgeInsets.all(20),
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(5),
-                child: LinearProgressIndicator(
-                  minHeight: 5,
-                  value:
-                      (_index + (showingFeedback ? 1 : 0)) /
-                      widget.questions.length,
-                  backgroundColor: colors.surfaceContainerHighest,
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              key: ValueKey((_index, showingFeedback)),
+              padding: const EdgeInsets.all(20),
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(5),
+                  child: LinearProgressIndicator(
+                    minHeight: 5,
+                    value:
+                        (_index + (showingFeedback ? 1 : 0)) /
+                        widget.questions.length,
+                    backgroundColor: colors.surfaceContainerHighest,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _PracticeTag(
-                    label: grammar != null
-                        ? '${grammar.pattern} · ${grammar.level}'
-                        : 'Luyện ngữ pháp',
-                    bg: colors.primaryContainer,
-                    fg: colors.onPrimaryContainer,
-                  ),
-                  if (_retryingCurrent)
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
                     _PracticeTag(
-                      label: 'Luyện lại',
-                      bg: colors.secondaryContainer,
-                      fg: colors.onSecondaryContainer,
+                      label: grammar != null
+                          ? '${grammar.pattern} · ${grammar.level}'
+                          : 'Luyện ngữ pháp',
+                      bg: colors.primaryContainer,
+                      fg: colors.onPrimaryContainer,
                     ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              LearningSection(
-                children: [
-                  _FormattedPromptText(
-                    prompt: question.prompt,
-                    activeBlank: activeBlank,
-                    colors: colors,
-                    tones: tones,
-                  ),
-                  if (grammar != null && showingFeedback) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      grammar.formula,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
+                    if (_retryingCurrent)
+                      _PracticeTag(
+                        label: 'Luyện lại',
+                        bg: colors.secondaryContainer,
+                        fg: colors.onSecondaryContainer,
                       ),
-                    ),
                   ],
-                ],
-              ),
-              const SizedBox(height: 14),
-              if (!showingFeedback) ...[
-                if (question.type == PracticeBankType.cloze &&
-                    wordBank.isNotEmpty) ...[
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(12),
+                ),
+                const SizedBox(height: 12),
+                LearningSection(
+                  children: [
+                    _FormattedPromptText(
+                      prompt: question.prompt,
+                      activeBlank: activeBlank,
+                      colors: colors,
+                      tones: tones,
                     ),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ChoiceChip(
-                          avatar: const Icon(Icons.view_module, size: 16),
-                          label: const Text('Ngân hàng từ'),
-                          selected: !_keyboardMode,
-                          onSelected: _submitting
-                              ? null
-                              : (_) => setState(() => _keyboardMode = false),
-                        ),
-                        ChoiceChip(
-                          avatar: const Icon(Icons.keyboard, size: 16),
-                          label: const Text('Bàn phím Nhật'),
-                          selected: _keyboardMode,
-                          onSelected: _submitting
-                              ? null
-                              : (_) => setState(() => _keyboardMode = true),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                if (useIme)
-                  LearningSection(
-                    children: [
-                      TextField(
-                        key: const ValueKey('curated-cloze-input'),
-                        controller: _input,
-                        enabled: !_submitting,
-                        style: const TextStyle(fontSize: 20),
-                        decoration: const InputDecoration(
-                          labelText: 'Nhập đáp án tiếng Nhật',
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
+                    if (grammar != null && showingFeedback) ...[
                       const SizedBox(height: 8),
                       Text(
-                        'Chấm chính xác sau khi bỏ khoảng trắng ở hai đầu (trim).',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        grammar.formula,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
                       ),
                     ],
-                  )
-                else if (question.type == PracticeBankType.cloze)
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columns =
-                          constraints.maxWidth >= 260 &&
-                              MediaQuery.textScalerOf(context).scale(1) <= 1.5
-                          ? 2
-                          : 1;
-                      return Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (!showingFeedback) ...[
+                  if (question.type == PracticeBankType.cloze &&
+                      wordBank.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
-                          for (final option in wordBank)
-                            SizedBox(
-                              width:
-                                  (constraints.maxWidth - 10 * (columns - 1)) /
-                                  columns,
-                              child: _WordBankTile(
-                                option: option,
-                                selected: _selectedWordBankOption == option,
-                                locked: _submitting,
-                                colors: colors,
-                                tones: tones,
-                                onTap: () => setState(
-                                  () => _selectedWordBankOption = option,
+                          ChoiceChip(
+                            avatar: const Icon(Icons.view_module, size: 16),
+                            label: const Text('Ngân hàng từ'),
+                            selected: !_keyboardMode,
+                            onSelected: _submitting
+                                ? null
+                                : (_) => setState(() => _keyboardMode = false),
+                          ),
+                          ChoiceChip(
+                            avatar: const Icon(Icons.keyboard, size: 16),
+                            label: const Text('Bàn phím Nhật'),
+                            selected: _keyboardMode,
+                            onSelected: _submitting
+                                ? null
+                                : (_) => setState(() => _keyboardMode = true),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (useIme)
+                    LearningSection(
+                      children: [
+                        TextField(
+                          key: const ValueKey('curated-cloze-input'),
+                          controller: _input,
+                          enabled: !_submitting,
+                          style: const TextStyle(fontSize: 20),
+                          decoration: const InputDecoration(
+                            labelText: 'Nhập đáp án tiếng Nhật',
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Chấm chính xác sau khi bỏ khoảng trắng ở hai đầu (trim).',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                      ],
+                    )
+                  else if (question.type == PracticeBankType.cloze)
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final columns =
+                            constraints.maxWidth >= 260 &&
+                                MediaQuery.textScalerOf(context).scale(1) <= 1.5
+                            ? 2
+                            : 1;
+                        return Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            for (final option in wordBank)
+                              SizedBox(
+                                width:
+                                    (constraints.maxWidth -
+                                        10 * (columns - 1)) /
+                                    columns,
+                                child: _WordBankTile(
+                                  option: option,
+                                  selected: _selectedWordBankOption == option,
+                                  locked: _submitting,
+                                  colors: colors,
+                                  tones: tones,
+                                  onTap: () => setState(
+                                    () => _selectedWordBankOption = option,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    )
+                  else
+                    _ChoiceList(
+                      options: question.options,
+                      selected: _selectedMcqIndex,
+                      onSelect: _submitting
+                          ? null
+                          : (i) => setState(() => _selectedMcqIndex = i),
+                    ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colors.errorContainer,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(color: colors.onErrorContainer),
+                    ),
+                  ),
+                ],
+                if (showingFeedback) ...[
+                  _AnswerFeedback(
+                    answer: qState.lastAnswerText,
+                    correct: qState.lastWasCorrect,
+                    retried: qState.retryCount > 0,
+                    expected: _expectedAnswer(question),
+                    explanation: question.explanationVi,
+                    keepSchedule: true,
+                  ),
+                  if (qState.retryCount > 0 || !qState.lastWasCorrect) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      qState.retryCount > 0
+                          ? 'Đã thử lại ${qState.retryCount} lần. Điểm và lịch ôn giữ nguyên.'
+                          : 'Bạn có thể thử lại mà không đổi điểm và lịch ôn.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  if (!qState.lastWasCorrect &&
+                      !(qState.initialWasSkipped && qState.retryCount == 0) &&
+                      (qState.lastAnswerText?.trim().isNotEmpty ?? false) &&
+                      ref.watch(explainPracticeMistakeProvider) != null) ...[
+                    const SizedBox(height: 12),
+                    Builder(
+                      builder: (context) {
+                        final chosen = qState.lastAnswerText!.trim();
+                        final cached =
+                            _mistakeExplanations['${question.id}|$chosen'];
+                        if (cached != null) {
+                          return Container(
+                            key: const ValueKey('practice-ai-mistake-card'),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: tones.subtleBorder.withValues(
+                                  alpha: 0.45,
                                 ),
                               ),
                             ),
-                        ],
-                      );
-                    },
-                  )
-                else
-                  _ChoiceList(
-                    options: question.options,
-                    selected: _selectedMcqIndex,
-                    onSelect: _submitting
-                        ? null
-                        : (i) => setState(() => _selectedMcqIndex = i),
-                  ),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: colors.errorContainer,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(color: colors.onErrorContainer),
-                  ),
-                ),
-              ],
-              if (showingFeedback) ...[
-                _AnswerFeedback(
-                  answer: qState.lastAnswerText,
-                  correct: qState.lastWasCorrect,
-                  retried: qState.retryCount > 0,
-                  expected: _expectedAnswer(question),
-                  explanation: question.explanationVi,
-                  keepSchedule: true,
-                ),
-                if (qState.retryCount > 0 || !qState.lastWasCorrect) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    qState.retryCount > 0
-                        ? 'Đã thử lại ${qState.retryCount} lần. Điểm và lịch ôn giữ nguyên.'
-                        : 'Bạn có thể thử lại mà không đổi điểm và lịch ôn.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Vì sao đáp án bạn chọn chưa đúng',
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        color: colors.primary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                const SizedBox(height: 6),
+                                SelectableText(
+                                  cached.whyWrongVi,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.bodyMedium?.copyWith(height: 1.5),
+                                ),
+                                if (cached.rememberTipVi.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: tones.primaryFixed.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: SelectableText(
+                                      'Mẹo nhớ nhanh: ${cached.rememberTipVi}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: tones.onPrimaryFixed,
+                                            height: 1.4,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            OutlinedButton.icon(
+                              key: const ValueKey(
+                                'practice-ai-explain-mistake-btn',
+                              ),
+                              onPressed: _explainingMistake
+                                  ? null
+                                  : () => _explainMistake(
+                                      question,
+                                      grammar,
+                                      chosen,
+                                    ),
+                              icon: _explainingMistake
+                                  ? const SizedBox.square(
+                                      dimension: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.auto_awesome_outlined,
+                                      size: 18,
+                                    ),
+                              label: Text(
+                                _explainingMistake
+                                    ? 'Đang giải thích…'
+                                    : 'Giải thích vì sao đáp án mình chọn chưa đúng',
+                              ),
+                            ),
+                            if (_mistakeExplainError != null) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: colors.errorContainer,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  _mistakeExplainError!,
+                                  style: TextStyle(
+                                    color: colors.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        );
+                      },
                     ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                if (grammar != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => GrammarDetailScreen(point: grammar),
+                  ],
+                  const SizedBox(height: 12),
+                  if (grammar != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => GrammarDetailScreen(point: grammar),
+                          ),
                         ),
+                        icon: const Icon(Icons.menu_book_outlined, size: 18),
+                        label: Text('Xem giải thích ${grammar.pattern}'),
                       ),
-                      icon: const Icon(Icons.menu_book_outlined, size: 18),
-                      label: Text('Xem giải thích ${grammar.pattern}'),
+                    ),
+                ] else ...[
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    key: const ValueKey('curated-submit-btn'),
+                    onPressed: canSubmit
+                        ? () => _submitAnswer(skip: false)
+                        : null,
+                    child: Text(
+                      _submitting ? 'Đang lưu kết quả…' : 'Kiểm tra đáp án',
                     ),
                   ),
-              ] else ...[
-                const SizedBox(height: 16),
-                FilledButton(
-                  key: const ValueKey('curated-submit-btn'),
-                  onPressed: canSubmit
-                      ? () => _submitAnswer(skip: false)
-                      : null,
-                  child: Text(
-                    _submitting ? 'Đang lưu kết quả…' : 'Kiểm tra đáp án',
-                  ),
-                ),
-                if (!_retryingCurrent) ...[
-                  const SizedBox(height: 4),
-                  TextButton.icon(
-                    key: const ValueKey('curated-skip-btn'),
-                    onPressed: _submitting
-                        ? null
-                        : () => _submitAnswer(skip: true),
-                    icon: const Icon(Icons.skip_next_outlined, size: 18),
-                    label: const Text('Bỏ qua'),
-                  ),
+                  if (!_retryingCurrent) ...[
+                    const SizedBox(height: 4),
+                    TextButton.icon(
+                      key: const ValueKey('curated-skip-btn'),
+                      onPressed: _submitting
+                          ? null
+                          : () => _submitAnswer(skip: true),
+                      icon: const Icon(Icons.skip_next_outlined, size: 18),
+                      label: const Text('Bỏ qua'),
+                    ),
+                  ],
                 ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -1428,188 +1620,194 @@ class _CuratedPracticeSessionScreenState
 
     return Scaffold(
       appBar: AppBar(title: const Text('Kết quả phiên luyện tập')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: LearningPage(
-            storageKey: 'curated-practice-summary',
-            children: [
-              _SessionCoach(
-                answered: independentAnswered,
-                wrong: wrong,
-                skipped: skipped,
-              ),
-              Row(
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: tones.primaryFixed,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.task_alt,
-                      color: tones.onPrimaryFixed,
-                      size: 30,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Đã ghi nhận vào hồ sơ trên máy',
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: colors.primary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Phiên học hoàn tất',
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Điểm và lịch ôn dựa trên lần đầu bạn tự trả lời.',
-                style: TextStyle(color: colors.onSurfaceVariant),
-              ),
-              const SizedBox(height: 16),
-              LearningSection(
-                children: [
-                  Text(
-                    'Đúng $independentCorrect/$independentAnswered câu lần đầu',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: colors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  StackedProgressBar(
-                    mastered: independentCorrect,
-                    learning: 0,
-                    review: wrong,
-                    fresh: skipped,
-                    semanticsLabel:
-                        'Đúng $independentCorrect, sai $wrong, bỏ qua $skipped',
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Bỏ qua $skipped câu · Thử lại thêm $totalRetries lần',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              LearningSection(
-                children: [
-                  Text(
-                    'Lịch ôn từng mẫu',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  for (final gId in grammarIds) ...[
-                    Builder(
-                      builder: (context) {
-                        final point = widget.catalogById[gId];
-                        final rState = reviewByGrammar[gId];
-                        final gWrong = perGrammarWrong[gId] ?? 0;
-                        final gAnswered = perGrammarAnswered[gId] ?? 0;
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 4,
-                                alignment: WrapAlignment.spaceBetween,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  Text(
-                                    point != null
-                                        ? '${point.pattern} · ${point.level}'
-                                        : 'Mẫu chưa tải',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                  _PracticeTag(
-                                    label: gWrong == 0 && gAnswered > 0
-                                        ? 'Đạt yêu cầu'
-                                        : 'Cần ôn thêm',
-                                    bg: gWrong == 0 && gAnswered > 0
-                                        ? tones.statusMasteredBg
-                                        : colors.errorContainer,
-                                    fg: gWrong == 0 && gAnswered > 0
-                                        ? tones.statusMasteredFg
-                                        : colors.onErrorContainer,
-                                  ),
-                                ],
-                              ),
-                              if (rState != null) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${formatSrsStageLabel(rState.stage)}${rState.dueAt != null ? ' · Hẹn ôn ${rState.dueAt!.day}/${rState.dueAt!.month} UTC' : ''}',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                  if (configConnected)
-                    Text(
-                      anyTentative
-                          ? 'Lịch ôn tạm tính trên máy, đang chờ đồng bộ.'
-                          : 'Lịch ôn đã đồng bộ.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: LearningPage(
+              storageKey: 'curated-practice-summary',
+              children: [
+                _SessionCoach(
+                  answered: independentAnswered,
+                  wrong: wrong,
+                  skipped: skipped,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: tones.primaryFixed,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.task_alt,
+                        color: tones.onPrimaryFixed,
+                        size: 30,
                       ),
                     ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (wrong > 0) ...[
-                FilledButton.tonalIcon(
-                  onPressed: () => Navigator.of(context).pushReplacement(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          const PracticeHistoryScreen(errorsOnly: true),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Đã ghi nhận vào hồ sơ trên máy',
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Phiên học hoàn tất',
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  icon: const Icon(Icons.rule_outlined),
-                  label: const Text('Mở Sổ lỗi cần ôn'),
+                  ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
+                Text(
+                  'Điểm và lịch ôn dựa trên lần đầu bạn tự trả lời.',
+                  style: TextStyle(color: colors.onSurfaceVariant),
+                ),
+                const SizedBox(height: 16),
+                LearningSection(
+                  children: [
+                    Text(
+                      'Đúng $independentCorrect/$independentAnswered câu lần đầu',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    StackedProgressBar(
+                      mastered: independentCorrect,
+                      learning: 0,
+                      review: wrong,
+                      fresh: skipped,
+                      semanticsLabel:
+                          'Đúng $independentCorrect, sai $wrong, bỏ qua $skipped',
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Bỏ qua $skipped câu · Thử lại thêm $totalRetries lần',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                LearningSection(
+                  children: [
+                    Text(
+                      'Lịch ôn từng mẫu',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    for (final gId in grammarIds) ...[
+                      Builder(
+                        builder: (context) {
+                          final point = widget.catalogById[gId];
+                          final rState = reviewByGrammar[gId];
+                          final gWrong = perGrammarWrong[gId] ?? 0;
+                          final gAnswered = perGrammarAnswered[gId] ?? 0;
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      point != null
+                                          ? '${point.pattern} · ${point.level}'
+                                          : 'Mẫu chưa tải',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    _PracticeTag(
+                                      label: gWrong == 0 && gAnswered > 0
+                                          ? 'Đạt yêu cầu'
+                                          : 'Cần ôn thêm',
+                                      bg: gWrong == 0 && gAnswered > 0
+                                          ? tones.statusMasteredBg
+                                          : colors.errorContainer,
+                                      fg: gWrong == 0 && gAnswered > 0
+                                          ? tones.statusMasteredFg
+                                          : colors.onErrorContainer,
+                                    ),
+                                  ],
+                                ),
+                                if (rState != null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${formatSrsStageLabel(rState.stage)}${rState.dueAt != null ? ' · Hẹn ôn ${rState.dueAt!.day}/${rState.dueAt!.month} UTC' : ''}',
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                    if (configConnected)
+                      Text(
+                        anyTentative
+                            ? 'Lịch ôn tạm tính trên máy, đang chờ đồng bộ.'
+                            : 'Lịch ôn đã đồng bộ.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (wrong > 0) ...[
+                  FilledButton.tonalIcon(
+                    onPressed: () => Navigator.of(context).pushReplacement(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            const PracticeHistoryScreen(errorsOnly: true),
+                      ),
+                    ),
+                    icon: const Icon(Icons.rule_outlined),
+                    label: const Text('Mở Sổ lỗi cần ôn'),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Xong'),
+                ),
               ],
-              FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Xong'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1758,228 +1956,232 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
       final wrong = (session.answered - session.correct).clamp(0, 999);
       return Scaffold(
         appBar: AppBar(title: const Text('Kết quả phiên luyện tập')),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: LearningPage(
-              storageKey: 'practice-summary',
-              children: [
-                _SessionCoach(
-                  answered: session.answered,
-                  wrong: wrong,
-                  skipped: session.skipped,
-                ),
-                Row(
-                  children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: tones.primaryFixed,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.task_alt,
-                        color: tones.onPrimaryFixed,
-                        size: 30,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Hoàn tất bài làm',
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(
-                                  color: colors.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Phiên học hoàn tất',
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Kết quả tính từ câu trả lời lần đầu trong phiên này.',
-                  style: TextStyle(color: colors.onSurfaceVariant),
-                ),
-                const SizedBox(height: 16),
-                LearningSection(
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          'Kết quả ghi nhận',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainer,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            'Minh bạch theo dạng bài',
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: colors.secondary),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Đúng ${session.correct}/${session.answered} câu đã trả lời',
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.primary,
-                                ),
-                          ),
-                          const SizedBox(height: 10),
-                          StackedProgressBar(
-                            mastered: session.correct,
-                            learning: 0,
-                            review: wrong,
-                            fresh: session.skipped,
-                            semanticsLabel:
-                                'Đúng ${session.correct}, chưa đúng $wrong, bỏ qua ${session.skipped}',
-                          ),
-                          const SizedBox(height: 10),
-                          Text('Bỏ qua ${session.skipped} câu'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                LearningSection(
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          'Mẫu ngữ pháp trong phiên',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        _PracticeTag(
-                          label: '1 mẫu',
-                          bg: colors.surfaceContainer,
-                          fg: colors.secondary,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                '〜たことがある · N4',
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                              _PracticeTag(
-                                label:
-                                    session.answered > 0 &&
-                                        session.correct == session.answered
-                                    ? 'Đạt yêu cầu'
-                                    : 'Cần ôn thêm',
-                                bg:
-                                    session.answered > 0 &&
-                                        session.correct == session.answered
-                                    ? tones.statusMasteredBg
-                                    : colors.errorContainer,
-                                fg:
-                                    session.answered > 0 &&
-                                        session.correct == session.answered
-                                    ? tones.statusMasteredFg
-                                    : colors.onErrorContainer,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Diễn tả trải nghiệm đã từng xảy ra trong quá khứ.',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainer,
-                    borderRadius: BorderRadius.circular(14),
+        body: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: LearningPage(
+                storageKey: 'practice-summary',
+                children: [
+                  _SessionCoach(
+                    answered: session.answered,
+                    wrong: wrong,
+                    skipped: session.skipped,
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  const SizedBox(height: 12),
+                  Row(
                     children: [
-                      Icon(
-                        Icons.lightbulb_outline,
-                        color: colors.primary,
-                        size: 20,
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: tones.primaryFixed,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.task_alt,
+                          color: tones.onPrimaryFixed,
+                          size: 30,
+                        ),
                       ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'Phiên luyện trên máy chưa lưu vào lịch sử, không đổi trạng thái học hoặc lịch ôn.',
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Hoàn tất bài làm',
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Phiên học hoàn tất',
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Xong'),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  Text(
+                    'Kết quả tính từ câu trả lời lần đầu trong phiên này.',
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 16),
+                  LearningSection(
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Kết quả ghi nhận',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainer,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              'Minh bạch theo dạng bài',
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(color: colors.secondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Đúng ${session.correct}/${session.answered} câu đã trả lời',
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.primary,
+                                  ),
+                            ),
+                            const SizedBox(height: 10),
+                            StackedProgressBar(
+                              mastered: session.correct,
+                              learning: 0,
+                              review: wrong,
+                              fresh: session.skipped,
+                              semanticsLabel:
+                                  'Đúng ${session.correct}, chưa đúng $wrong, bỏ qua ${session.skipped}',
+                            ),
+                            const SizedBox(height: 10),
+                            Text('Bỏ qua ${session.skipped} câu'),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  LearningSection(
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Mẫu ngữ pháp trong phiên',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          _PracticeTag(
+                            label: '1 mẫu',
+                            bg: colors.surfaceContainer,
+                            fg: colors.secondary,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '〜たことがある · N4',
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                _PracticeTag(
+                                  label:
+                                      session.answered > 0 &&
+                                          session.correct == session.answered
+                                      ? 'Đạt yêu cầu'
+                                      : 'Cần ôn thêm',
+                                  bg:
+                                      session.answered > 0 &&
+                                          session.correct == session.answered
+                                      ? tones.statusMasteredBg
+                                      : colors.errorContainer,
+                                  fg:
+                                      session.answered > 0 &&
+                                          session.correct == session.answered
+                                      ? tones.statusMasteredFg
+                                      : colors.onErrorContainer,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Diễn tả trải nghiệm đã từng xảy ra trong quá khứ.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: colors.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainer,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.lightbulb_outline,
+                          color: colors.primary,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Phiên luyện trên máy chưa lưu vào lịch sử, không đổi trạng thái học hoặc lịch ôn.',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Xong'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -2007,295 +2209,301 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
               last: index + 1 == session.questions.length,
               onNext: advance,
             ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            key: ValueKey((index, response != null)),
-            padding: const EdgeInsets.all(20),
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(5),
-                child: LinearProgressIndicator(
-                  minHeight: 5,
-                  value:
-                      (index + (response != null ? 1 : 0)) /
-                      session.questions.length,
-                  backgroundColor: colors.surfaceContainerHighest,
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              key: ValueKey((index, response != null)),
+              padding: const EdgeInsets.all(20),
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(5),
+                  child: LinearProgressIndicator(
+                    minHeight: 5,
+                    value:
+                        (index + (response != null ? 1 : 0)) /
+                        session.questions.length,
+                    backgroundColor: colors.surfaceContainerHighest,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _PracticeTag(
-                    label: '〜たことがある · N4',
-                    bg: colors.primaryContainer,
-                    fg: colors.onPrimaryContainer,
-                  ),
-                  _PracticeTag(
-                    label: question.kind == PracticeKind.choice
-                        ? 'Nhận biết ngữ cảnh'
-                        : 'Điền khuyết động từ',
-                    bg: colors.surfaceContainerHigh,
-                    fg: colors.onSecondaryContainer,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              LearningSection(
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.chat_bubble_outline,
-                        size: 16,
-                        color: colors.secondary,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Ngữ cảnh câu',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: colors.secondary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    question.context,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _PracticeTag(
+                      label: '〜たことがある · N4',
+                      bg: colors.primaryContainer,
+                      fg: colors.onPrimaryContainer,
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: tones.subtleBorder.withValues(alpha: 0.4),
-                      ),
+                    _PracticeTag(
+                      label: question.kind == PracticeKind.choice
+                          ? 'Nhận biết ngữ cảnh'
+                          : 'Điền khuyết động từ',
+                      bg: colors.surfaceContainerHigh,
+                      fg: colors.onSecondaryContainer,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  ],
+                ),
+                const SizedBox(height: 12),
+                LearningSection(
+                  children: [
+                    Row(
                       children: [
-                        _FormattedPromptText(
-                          prompt: question.prompt,
-                          activeBlank: question.kind == PracticeKind.cloze
-                              ? (answer != null && answer.trim().isNotEmpty
-                                    ? answer.trim()
-                                    : '______')
-                              : '？',
-                          colors: colors,
-                          tones: tones,
+                        Icon(
+                          Icons.chat_bubble_outline,
+                          size: 16,
+                          color: colors.secondary,
                         ),
-                        if (question.kind == PracticeKind.cloze) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            'Cấu trúc: V-た + ことがある / ない (Kinh nghiệm)',
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Ngữ cảnh câu',
                             style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
+                                ?.copyWith(
+                                  color: colors.secondary,
+                                  fontWeight: FontWeight.w700,
+                                ),
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              if (response == null) ...[
-                if (question.kind == PracticeKind.cloze) ...[
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ChoiceChip(
-                          avatar: const Icon(Icons.view_module, size: 16),
-                          label: const Text('Ngân hàng từ'),
-                          selected: !keyboard,
-                          onSelected: (_) => setState(() => keyboard = false),
-                        ),
-                        ChoiceChip(
-                          avatar: const Icon(Icons.keyboard, size: 16),
-                          label: const Text('Bàn phím Nhật'),
-                          selected: keyboard,
-                          onSelected: (_) => setState(() => keyboard = true),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                if (keyboard)
-                  LearningSection(
-                    children: [
-                      TextField(
-                        controller: input,
-                        style: const TextStyle(fontSize: 20),
-                        decoration: const InputDecoration(
-                          labelText: 'Nhập Hiragana hoặc Kanji',
-                        ),
-                        onChanged: (_) => setState(() {}),
+                    const SizedBox(height: 6),
+                    Text(
+                      question.context,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(height: 8),
-                      Row(
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: tones.subtleBorder.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.tips_and_updates_outlined,
-                            size: 16,
-                            color: colors.secondary,
+                          _FormattedPromptText(
+                            prompt: question.prompt,
+                            activeBlank: question.kind == PracticeKind.cloze
+                                ? (answer != null && answer.trim().isNotEmpty
+                                      ? answer.trim()
+                                      : '______')
+                                : '？',
+                            colors: colors,
+                            tones: tones,
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'Chấp nhận viết Kanji hoặc Hiragana tương ứng trong đáp án mẫu.',
-                              style: Theme.of(context).textTheme.bodySmall
+                          if (question.kind == PracticeKind.cloze) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Cấu trúc: V-た + ことがある / ない (Kinh nghiệm)',
+                              style: Theme.of(context).textTheme.labelSmall
                                   ?.copyWith(color: colors.onSurfaceVariant),
                             ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (response == null) ...[
+                  if (question.kind == PracticeKind.cloze) ...[
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            avatar: const Icon(Icons.view_module, size: 16),
+                            label: const Text('Ngân hàng từ'),
+                            selected: !keyboard,
+                            onSelected: (_) => setState(() => keyboard = false),
+                          ),
+                          ChoiceChip(
+                            avatar: const Icon(Icons.keyboard, size: 16),
+                            label: const Text('Bàn phím Nhật'),
+                            selected: keyboard,
+                            onSelected: (_) => setState(() => keyboard = true),
                           ),
                         ],
                       ),
-                    ],
-                  )
-                else if (question.kind == PracticeKind.cloze)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final columns =
-                              constraints.maxWidth >= 260 &&
-                                  MediaQuery.textScalerOf(context).scale(1) <=
-                                      1.5
-                              ? 2
-                              : 1;
-                          return Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: [
-                              for (final option in question.options)
-                                SizedBox(
-                                  width:
-                                      (constraints.maxWidth -
-                                          10 * (columns - 1)) /
-                                      columns,
-                                  child: _WordBankTile(
-                                    option: option,
-                                    selected: selected == option,
-                                    locked: false,
-                                    colors: colors,
-                                    tones: tones,
-                                    onTap: () =>
-                                        setState(() => selected = option),
-                                  ),
-                                ),
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(12),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (keyboard)
+                    LearningSection(
+                      children: [
+                        TextField(
+                          controller: input,
+                          style: const TextStyle(fontSize: 20),
+                          decoration: const InputDecoration(
+                            labelText: 'Nhập Hiragana hoặc Kanji',
+                          ),
+                          onChanged: (_) => setState(() {}),
                         ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        const SizedBox(height: 8),
+                        Row(
                           children: [
                             Icon(
                               Icons.tips_and_updates_outlined,
                               size: 16,
-                              color: colors.primary,
+                              color: colors.secondary,
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                'Quy tắc chấm tự động linh hoạt: Chấp nhận Kanji「食べた」hoặc Hiragana「たべた」; bỏ khoảng trắng hai đầu.',
+                                'Chấp nhận viết Kanji hoặc Hiragana tương ứng trong đáp án mẫu.',
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(color: colors.onSurfaceVariant),
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
-                  )
-                else
-                  _ChoiceList(
-                    options: question.options,
-                    selected: selected == null
-                        ? null
-                        : question.options.indexOf(selected!),
-                    onSelect: (i) =>
-                        setState(() => selected = question.options[i]),
-                  ),
-              ],
-              if (response != null) ...[
-                _AnswerFeedback(
-                  answer: response.answer,
-                  correct: response.correct,
-                  expected: question.accepted.join(' / '),
-                  explanation: question.explanation,
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Quy tắc nói:',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.primary,
-                          fontWeight: FontWeight.w700,
+                      ],
+                    )
+                  else if (question.kind == PracticeKind.cloze)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final columns =
+                                constraints.maxWidth >= 260 &&
+                                    MediaQuery.textScalerOf(context).scale(1) <=
+                                        1.5
+                                ? 2
+                                : 1;
+                            return Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: [
+                                for (final option in question.options)
+                                  SizedBox(
+                                    width:
+                                        (constraints.maxWidth -
+                                            10 * (columns - 1)) /
+                                        columns,
+                                    child: _WordBankTile(
+                                      option: option,
+                                      selected: selected == option,
+                                      locked: false,
+                                      colors: colors,
+                                      tones: tones,
+                                      onTap: () =>
+                                          setState(() => selected = option),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'V(た) + ことがある (Đã từng làm V)',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ],
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.tips_and_updates_outlined,
+                                size: 16,
+                                color: colors.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Quy tắc chấm tự động linh hoạt: Chấp nhận Kanji「食べた」hoặc Hiragana「たべた」; bỏ khoảng trắng hai đầu.',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    _ChoiceList(
+                      options: question.options,
+                      selected: selected == null
+                          ? null
+                          : question.options.indexOf(selected!),
+                      onSelect: (i) =>
+                          setState(() => selected = question.options[i]),
+                    ),
+                ],
+                if (response != null) ...[
+                  _AnswerFeedback(
+                    answer: response.answer,
+                    correct: response.correct,
+                    expected: question.accepted.join(' / '),
+                    explanation: question.explanation,
                   ),
-                ),
-              ] else ...[
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed:
-                      answer == null ||
-                          answer.trim().isEmpty ||
-                          input.value.composing.isValid &&
-                              !input.value.composing.isCollapsed
-                      ? null
-                      : () => submit(answer),
-                  child: const Text('Kiểm tra đáp án'),
-                ),
-                const SizedBox(height: 4),
-                TextButton.icon(
-                  onPressed: () => submit(null),
-                  icon: const Icon(Icons.skip_next_outlined, size: 18),
-                  label: const Text('Bỏ qua'),
-                ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Quy tắc nói:',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: colors.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'V(た) + ことがある (Đã từng làm V)',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed:
+                        answer == null ||
+                            answer.trim().isEmpty ||
+                            input.value.composing.isValid &&
+                                !input.value.composing.isCollapsed
+                        ? null
+                        : () => submit(answer),
+                    child: const Text('Kiểm tra đáp án'),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton.icon(
+                    onPressed: () => submit(null),
+                    icon: const Icon(Icons.skip_next_outlined, size: 18),
+                    label: const Text('Bỏ qua'),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -2429,7 +2637,7 @@ class _AnswerFeedback extends StatelessWidget {
         ? tones.statusMasteredFg
         : colors.onErrorContainer;
     final background = skipped
-        ? colors.surfaceContainerHigh
+        ? colors.surfaceContainer
         : correct
         ? tones.statusMasteredBg
         : colors.errorContainer;

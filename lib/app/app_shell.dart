@@ -6,6 +6,9 @@ import '../features/learning/presentation/notebook_screen.dart';
 import '../features/learning/presentation/profile_screen.dart';
 import '../features/learning/presentation/progress_screen.dart';
 import '../features/learning/presentation/sync_banner.dart';
+import '../features/settings/presentation/japanese_packs_ui.dart';
+import '../features/world/presentation/world_screen.dart';
+import '../features/practice/presentation/tutor_screen.dart';
 
 import 'bunly_brand.dart';
 import 'providers.dart';
@@ -67,6 +70,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final syncLearning = ref.watch(configProvider).syncLearning;
+    final visit = ref.watch(worldVisitProvider);
     final colors = Theme.of(context).colorScheme;
 
     return PopScope(
@@ -109,6 +113,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               child: Column(
                 children: [
                   if (syncLearning) const SyncBanner(),
+                  const JapanesePacksBanner(),
                   Expanded(
                     child: IndexedStack(
                       index: selected,
@@ -133,21 +138,45 @@ class _AppShellState extends ConsumerState<AppShell> {
         ),
         bottomNavigationBar: NavigationBar(
           key: const ValueKey('app-navigation'),
-          selectedIndex: selected,
-          onDestinationSelected: select,
-          destinations: const [
-            NavigationDestination(
+          selectedIndex: visit != null && selected > 0
+              ? selected + 1
+              : selected,
+          onDestinationSelected: (index) async {
+            if (visit != null && index == 1) {
+              FocusScope.of(context).unfocus();
+              final next = await Navigator.of(context).push(
+                MaterialPageRoute<String>(builder: (_) => const WorldScreen()),
+              );
+              if (next != null && context.mounted) {
+                select(0);
+                await Navigator.of(context).push(
+                  MaterialPageRoute<bool>(
+                    builder: (_) => TutorScreen(id: next),
+                  ),
+                );
+              }
+              return;
+            }
+            select(visit != null && index > 1 ? index - 1 : index);
+          },
+          destinations: [
+            const NavigationDestination(
               icon: Icon(Icons.menu_book_outlined),
               selectedIcon: Icon(Icons.menu_book_rounded),
               label: 'Học',
             ),
 
-            NavigationDestination(
+            if (visit != null)
+              const NavigationDestination(
+                icon: Icon(Icons.public_outlined),
+                label: 'World',
+              ),
+            const NavigationDestination(
               icon: Icon(Icons.bookmarks_outlined),
               selectedIcon: Icon(Icons.bookmarks_rounded),
               label: 'Sổ học',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.bar_chart_outlined),
               selectedIcon: Icon(Icons.bar_chart_rounded),
               label: 'Tiến độ',

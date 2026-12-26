@@ -195,11 +195,13 @@ class _EchoSheetState extends ConsumerState<EchoSheet>
             ),
             const SizedBox(height: 8),
             Text(widget.translation, textAlign: TextAlign.center),
-            if (ref.watch(samplePackProvider))
+            if (ref.watch(samplePackProvider)) ...[
+              const SizedBox(height: 10),
               Wrap(
                 alignment: WrapAlignment.center,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 8,
+                runSpacing: 6,
                 children: [
                   TextButton.icon(
                     onPressed: active || pending ? null : () => listen(),
@@ -215,6 +217,8 @@ class _EchoSheetState extends ConsumerState<EchoSheet>
                   ),
                 ],
               ),
+            ],
+            const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 15),
               decoration: BoxDecoration(
@@ -265,7 +269,8 @@ class _EchoSheetState extends ConsumerState<EchoSheet>
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('Nghe giọng mình'),
               ),
-              if (ref.watch(samplePackProvider))
+              if (ref.watch(samplePackProvider)) ...[
+                const SizedBox(height: 10),
                 OutlinedButton.icon(
                   onPressed: pending || model
                       ? null
@@ -273,8 +278,12 @@ class _EchoSheetState extends ConsumerState<EchoSheet>
                   icon: const Icon(Icons.compare_arrows_rounded),
                   label: const Text('Nghe mẫu rồi nghe mình'),
                 ),
+              ],
+              const SizedBox(height: 8),
               Wrap(
                 alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
                 children: [
                   TextButton.icon(
                     onPressed: pending || model

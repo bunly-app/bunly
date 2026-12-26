@@ -169,7 +169,16 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
             return LearningListPage(
               storageKey: 'notebook-saved',
               controller: widget.scrollController,
-              header: [...header, RecallButton(saved)],
+              header: [
+                ...header,
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: RecallButton(saved),
+                  ),
+                ),
+              ],
               itemCount: saved.length,
               itemBuilder: (context, index) {
                 final point = saved[index];
@@ -524,23 +533,30 @@ class _ConflictResolutionCard extends ConsumerWidget {
       key: ValueKey('conflict-card-${conflict.noteId}'),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: colors.tertiaryContainer.withValues(alpha: 0.45),
+        color: colors.tertiaryContainer,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.tertiary, width: 1.5),
+        border: Border.all(
+          color: colors.onTertiaryContainer.withValues(alpha: 0.25),
+          width: 1.2,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(Icons.merge_type_rounded, size: 20, color: colors.tertiary),
+              Icon(
+                Icons.merge_type_rounded,
+                size: 20,
+                color: colors.onTertiaryContainer,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Xung đột đồng bộ đa thiết bị · ${point?.pattern ?? conflict.grammarId}',
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: colors.onSurface,
+                    color: colors.onTertiaryContainer,
                   ),
                 ),
               ),
@@ -551,7 +567,7 @@ class _ConflictResolutionCard extends ConsumerWidget {
             'Ghi chú này vừa được sửa trên cả thiết bị này lẫn máy chủ. Hãy chọn phiên bản bạn muốn giữ:',
             style: Theme.of(
               context,
-            ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ).textTheme.bodySmall?.copyWith(color: colors.onTertiaryContainer),
           ),
           const SizedBox(height: 10),
           Container(
@@ -579,7 +595,7 @@ class _ConflictResolutionCard extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: colors.surfaceContainerHigh,
+              color: colors.surfaceContainerLow,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Column(

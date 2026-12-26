@@ -2,6 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../features/practice/domain/tutor.dart';
+import '../features/world/domain/ramen_visit.dart';
+import '../features/world/domain/town_stop.dart';
+import '../features/world/data/local_journal.dart';
+import '../features/world/domain/town_journal.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 
 import 'package:flutter/material.dart' show ThemeMode;
@@ -23,6 +29,9 @@ import '../features/grammar/domain/sample_audio.dart';
 import '../features/grammar/data/android_sample_player.dart';
 
 import '../features/analysis/data/catalog_sentence_preview.dart';
+import '../features/analysis/data/supabase_ai_coach_repository.dart';
+import '../features/analysis/data/supabase_grammar_analysis_repository.dart';
+import '../features/analysis/domain/ai_coach.dart';
 
 import '../features/analysis/domain/grammar_analysis.dart';
 import '../features/analysis/domain/sentence_preview.dart';
@@ -49,6 +58,7 @@ import '../features/learning/data/local_learning_repository.dart';
 import '../features/learning/domain/learning_overview.dart';
 import '../features/learning/domain/learning_repository.dart';
 import '../features/learning/domain/note.dart';
+import '../features/learning/data/signed_out_learning_repository.dart';
 import '../features/learning/domain/personal_repository.dart';
 import '../features/learning/domain/journey.dart';
 import '../features/learning/domain/save_note.dart';
@@ -66,6 +76,8 @@ import '../features/practice/domain/demo_practice.dart';
 import '../features/practice/domain/practice_storage.dart';
 import '../features/settings/domain/app_settings_repository.dart';
 import '../features/settings/domain/companion.dart';
+import '../features/settings/domain/japanese_packs.dart';
+import '../features/settings/presentation/japanese_packs_controller.dart';
 import '../features/settings/presentation/theme_controller.dart';
 import 'config.dart';
 
@@ -116,10 +128,44 @@ final listenJapaneseSpeechProvider = Provider<ListenJapaneseSpeech>(
   (ref) => ListenJapaneseSpeech(ref.watch(speechRepositoryProvider)),
 );
 
-// OCR text and learner answers must never leave the device for analysis.
-final grammarAnalysisRepositoryProvider = Provider<GrammarAnalysisRepository?>(
-  (ref) => null,
-);
+// OCR text and learner answers leave the device only when connected and explicitly opted in.
+final grammarAnalysisRepositoryProvider = Provider<GrammarAnalysisRepository?>((
+  ref,
+) {
+  if (!ref.watch(configProvider).cloudAnalysisEnabled) return null;
+  return SupabaseGrammarAnalysisRepository(Supabase.instance.client);
+});
+
+final aiCoachRepositoryProvider = Provider<AiCoachRepository?>((ref) {
+  if (!ref.watch(configProvider).cloudAnalysisEnabled) return null;
+  return SupabaseAiCoachRepository(Supabase.instance.client);
+});
+
+final evaluateLearnerSentenceProvider = Provider<EvaluateLearnerSentence?>((
+  ref,
+) {
+  final repo = ref.watch(aiCoachRepositoryProvider);
+  if (repo == null) return null;
+  return EvaluateLearnerSentence(repo);
+});
+
+final askGrammarCoachProvider = Provider<AskGrammarCoach?>((ref) {
+  final repo = ref.watch(aiCoachRepositoryProvider);
+  if (repo == null) return null;
+  return AskGrammarCoach(repo);
+});
+
+final explainPracticeMistakeProvider = Provider<ExplainPracticeMistake?>((ref) {
+  final repo = ref.watch(aiCoachRepositoryProvider);
+  if (repo == null) return null;
+  return ExplainPracticeMistake(repo);
+});
+
+final getDialogueHintProvider = Provider<GetDialogueHint?>((ref) {
+  final repo = ref.watch(aiCoachRepositoryProvider);
+  if (repo == null) return null;
+  return GetDialogueHint(repo);
+});
 
 final analyzeGrammarSentenceProvider = Provider<AnalyzeGrammarSentence?>((ref) {
   final repo = ref.watch(grammarAnalysisRepositoryProvider);
@@ -152,6 +198,31 @@ final intentCoachProvider = Provider<IntentCoach>(
 final sceneBridgeProvider = Provider<SceneBridge?>((ref) => null);
 
 final tutorLessonProvider = Provider<TutorLesson?>((ref) => null);
+final worldVisitProvider = Provider<RamenVisit?>((ref) {
+  if (!const bool.fromEnvironment('BUNLY_WORLD_PREVIEW') ||
+      kIsWeb ||
+      defaultTargetPlatform != TargetPlatform.android) {
+    return null;
+  }
+  final lesson = ref.watch(tutorLessonProvider);
+  final owner = ref.watch(userProvider.select((u) => u.valueOrNull?.id));
+  if (lesson == null || owner == null) return null;
+  return RamenVisit(
+    lesson,
+    TownStop.ramen,
+    LocalJournal(
+      ref.watch(databaseProvider),
+      ref.watch(configProvider).namespace,
+      owner,
+    ),
+  );
+});
+final worldJournalProvider = FutureProvider.autoDispose<TownJournal>((
+  ref,
+) async {
+  final journal = ref.watch(worldVisitProvider)?.journal;
+  return journal == null ? const TownJournal() : journal.read();
+});
 final tutorProgressProvider = FutureProvider<Map<String, TutorCheckpoint>>((
   ref,
 ) async {
@@ -177,6 +248,23 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 final appSettingsRepositoryProvider = Provider<AppSettingsRepository?>(
   (ref) => null,
 );
+
+final japanesePackRepositoryProvider = Provider<JapanesePackRepository?>(
+  (ref) => null,
+);
+
+final ensureJapanesePacksProvider = Provider<EnsureJapanesePacks?>((ref) {
+  final repo = ref.watch(japanesePackRepositoryProvider);
+  return repo == null ? null : EnsureJapanesePacks(repo);
+});
+
+final japanesePacksControllerProvider =
+    StateNotifierProvider<JapanesePacksController, JapanesePacksState>(
+      (ref) => JapanesePacksController(
+        ref.watch(ensureJapanesePacksProvider),
+        onSpeechReady: () => ref.invalidate(tutorVoiceProvider),
+      ),
+    );
 
 final customizeCompanionProvider = Provider<CustomizeCompanion?>((ref) => null);
 
@@ -305,7 +393,7 @@ final learningRepositoryProvider = Provider.autoDispose<LearningRepository>((
   ref,
 ) {
   final user = ref.watch(userProvider).valueOrNull;
-  if (user == null) throw StateError('A session is required');
+  if (user == null) return const SignedOutLearningRepository();
   final config = ref.watch(configProvider);
   return LocalLearningRepository(
     ref.watch(databaseProvider),

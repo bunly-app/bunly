@@ -143,7 +143,137 @@ class _RepairableOcr extends FakeOcrRepository implements RegionOcrRepository {
   Future<OcrDraft?> scanBytes(Uint8List png) async => fail('Unexpected rescan');
 }
 
+class _CameraRegionOcr extends FakeOcrRepository
+    implements RegionOcrRepository {
+  final image = File('assets/ocr/real0.jpg').readAsBytesSync();
+  int scanBytesCalls = 0;
+  Uint8List? lastBytes;
+
+  @override
+  Future<OcrDraft?> scanRegion(OcrSource source, SelectRegion select) async {
+    sourceCalls.add(source);
+    final selected = await select(image);
+    if (selected == null) return null;
+    return scanBytes(selected);
+  }
+
+  @override
+  Future<OcrDraft?> scanBytes(Uint8List png) async {
+    scanBytesCalls++;
+    lastBytes = png;
+    return nextDraft ?? OcrDraft(draftId: 'cam-region', text: '東京駅');
+  }
+}
+
 void main() {
+  testWidgets(
+    'Camera capture opens RegionScreen like sample flow before running OCR',
+    (tester) async {
+      final auth = SessionAuth()..user = const AppUser('mock', '');
+      final ocr = _CameraRegionOcr()
+        ..nextDraft = OcrDraft(draftId: 'cam-1', text: '東京駅');
+      addTearDown(() async {
+        await auth.controller.close();
+        await auth.recoveryController.close();
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            configProvider.overrideWithValue(const AppConfig()),
+            authRepositoryProvider.overrideWithValue(auth),
+            grammarRepositoryProvider.overrideWithValue(_FullCatalog()),
+            ocrRepositoryProvider.overrideWithValue(ocr),
+          ],
+          child: const MaterialApp(home: SentenceReviewScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final list = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('sentence-review')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final cameraBtn = find.byKey(const ValueKey('ocr-camera-button'));
+      final input = find.byKey(const ValueKey('sentence-input'));
+
+      // Codec and PNG work run outside the widget test's fake clock.
+      Future<void> waitForImage({bool scanning = false}) async {
+        final image = find.descendant(
+          of: find.byType(RegionScreen),
+          matching: find.byType(RawImage),
+        );
+        bool ready() =>
+            scanning ? ocr.scanBytesCalls > 0 : image.evaluate().isNotEmpty;
+        for (var attempt = 0; attempt < 200 && !ready(); attempt++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(
+          ready(),
+          isTrue,
+          reason: scanning
+              ? 'PNG did not reach OCR'
+              : 'Region image did not decode',
+        );
+        await tester.pumpAndSettle();
+      }
+
+      // 1) Tap Camera -> pushes RegionScreen without invoking OCR immediately.
+      await _reveal(tester, cameraBtn, scrollable: list);
+      await tester.tap(cameraBtn);
+      await tester.pump();
+      await waitForImage();
+
+      final regionFinder = find.byType(RegionScreen);
+      expect(regionFinder, findsOneWidget);
+      final region = tester.widget<RegionScreen>(regionFinder);
+      expect(region.glyphOnly, isFalse);
+      expect(region.scan, isNotNull);
+      expect(region.readGlyph, isNotNull);
+      expect(region.onGlyph, isNotNull);
+      expect(find.text('Tìm dòng tiếng Nhật'), findsOneWidget);
+      expect(find.text('Đọc vùng đã chọn'), findsOneWidget);
+      expect(ocr.scanBytesCalls, 0);
+
+      // 2) Cancel RegionScreen -> OCR is never invoked, input stays empty.
+      Navigator.of(tester.element(regionFinder)).pop();
+      await tester.pumpAndSettle();
+      expect(ocr.scanBytesCalls, 0);
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+
+      // 3) Tap Camera again and confirm region -> OCR runs once with PNG bytes.
+      await _reveal(tester, cameraBtn, scrollable: list);
+      await tester.tap(cameraBtn);
+      await tester.pump();
+      await waitForImage();
+
+      final acceptBtn = find.text('Đọc vùng đã chọn');
+      await tester.ensureVisible(acceptBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(acceptBtn);
+      await tester.pump();
+      await waitForImage(scanning: true);
+
+      expect(ocr.sourceCalls, [OcrSource.camera, OcrSource.camera]);
+      expect(ocr.scanBytesCalls, 1);
+      expect(ocr.lastBytes, isNotNull);
+      expect(ocr.lastBytes, isNotEmpty);
+      expect(tester.widget<TextField>(input).controller!.text, '東京駅');
+      await _reveal(
+        tester,
+        find.byKey(const ValueKey('ocr-repair')),
+        scrollable: list,
+      );
+      expect(find.byKey(const ValueKey('ocr-repair')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets(
     'Repair replaces the selected glyph, reusing the original image once',
     (tester) async {
@@ -528,13 +658,12 @@ void main() {
       );
       await _reveal(
         tester,
-        find.textContaining('Đã điền chữ từ OCR trên thiết bị'),
+        find.byKey(const ValueKey('ocr-review-summary')),
         scrollable: reviewScroll,
+        delta: -150,
       );
-      expect(
-        find.textContaining('Đã điền chữ từ OCR trên thiết bị'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('ocr-review-summary')), findsOneWidget);
+      expect(find.textContaining('Đã đọc chữ từ ảnh'), findsOneWidget);
       await _reveal(
         tester,
         find.byKey(const ValueKey('sentence-input')),
@@ -591,12 +720,16 @@ void main() {
           .first;
       await _reveal(
         tester,
-        find.text('Đoạn khớp trong câu: 「行ったことがある」'),
+        find.text('Trong câu: 「行ったことがある」'),
         scrollable: resultScroll,
         delta: 180,
       );
-      expect(find.text('N4 · 〜たことがある'), findsOneWidget);
-      expect(find.text('Đoạn khớp trong câu: 「行ったことがある」'), findsOneWidget);
+      expect(find.text('N4'), findsOneWidget);
+      expect(find.text('〜たことがある'), findsOneWidget);
+      expect(find.text('Trong câu: 「行ったことがある」'), findsOneWidget);
+      expect(find.textContaining('Hybrid AI'), findsNothing);
+      expect(find.textContaining('Gemini Cloud'), findsNothing);
+      expect(find.textContaining('ms'), findsNothing);
 
       // 5) Bookmark pattern & save note from SentenceResultScreen.
       await _revealAndTap(
@@ -868,25 +1001,24 @@ void main() {
         scrollable: reviewScroll,
       );
 
-      // Post-processing cleaned intra-CJK spaces and displayed OCR confidence + low-confidence warning.
-      expect(
-        find.byKey(const ValueKey('ocr-confidence-badge')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('ocr-postprocessed-badge')),
-        findsOneWidget,
-      );
+      // Learner-friendly OCR summary shows gentle warning without developer telemetry.
+      expect(find.byKey(const ValueKey('ocr-review-summary')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('ocr-low-confidence-warning')),
         findsOneWidget,
       );
+      expect(find.textContaining('Một vài chữ hơi mờ'), findsOneWidget);
+      expect(find.textContaining('18 ms'), findsNothing);
+      expect(find.textContaining('62%'), findsNothing);
+      expect(find.textContaining('Đã làm sạch khoảng trắng'), findsNothing);
+      expect(find.textContaining('So với chữ nhận được'), findsNothing);
 
       // Tap the first candidate sentence chip to focus on the unseen sentence.
       await _revealAndTap(
         tester,
-        find.widgetWithText(ActionChip, '北海道でスキーをしたことがあります。'),
+        find.widgetWithText(ChoiceChip, '北海道でスキーをしたことがあります。'),
         scrollable: reviewScroll,
+        delta: -150,
       );
       expect(
         tester
@@ -896,12 +1028,14 @@ void main() {
         '北海道でスキーをしたことがあります。',
       );
 
-      // Confirm in 100% offline mode -> OnDeviceGrammarDetector matches N4 〜たことがある with span & confidence!
+      // Confirm in 100% offline mode -> OnDeviceGrammarDetector matches N4 〜たことがある with span & friendly badge!
       await tester.tap(find.byKey(const ValueKey('sentence-primary-cta')));
       await tester.pumpAndSettle();
 
       expect(find.byType(SentenceResultScreen), findsOneWidget);
-      expect(find.text('OCR + Nhận diện trên máy'), findsOneWidget);
+      expect(find.text('Đọc từ ảnh'), findsOneWidget);
+      expect(find.textContaining('Chưa qua AI'), findsNothing);
+      expect(find.textContaining('Hybrid AI'), findsNothing);
 
       final resultScroll = find
           .descendant(
@@ -911,11 +1045,12 @@ void main() {
           .first;
       await _reveal(
         tester,
-        find.text('N4 · 〜たことがある'),
+        find.text('〜たことがある'),
         scrollable: resultScroll,
         delta: 180,
       );
-      expect(find.text('N4 · 〜たことがある'), findsOneWidget);
+      expect(find.text('N4'), findsOneWidget);
+      expect(find.text('〜たことがある'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('ondevice-confidence-g1')),
         findsOneWidget,

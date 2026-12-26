@@ -205,7 +205,15 @@ class JourneySection extends ConsumerWidget {
             else if (state.isLoading)
               const LinearProgressIndicator()
             else if (chapters.isEmpty)
-              Center(child: Text('Chưa có bài học $level trong kho hiện tại.'))
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Text(
+                    'Chưa có bài học $level trong kho hiện tại.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
             else
               JourneyMap(
                 availableHeight: availableHeight ?? 668,
